@@ -1,8 +1,7 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
-import { ApiError, readJson, route } from "@/lib/api-helpers";
+import { ApiError, readJson, route, ok } from "@/lib/api-helpers";
 import { publish } from "@/lib/events";
 import { todayWorkDate } from "@/lib/time";
 import { startTimer, stopTimer, upsertDayLog } from "@/lib/timesheet";
@@ -32,13 +31,13 @@ export const POST = route(async (req, { params }: Ctx) => {
   if (input.action === "start") {
     const entry = await startTimer(taskId, user.id);
     publish({ type: "list", listId: task.listId });
-    return NextResponse.json(entry, { status: 201 });
+    return ok(entry);
   }
 
   if (input.action === "stop") {
     const entry = await stopTimer(taskId, user.id);
     publish({ type: "list", listId: task.listId });
-    return NextResponse.json(entry);
+    return ok(entry);
   }
 
   if (input.userId && input.userId !== user.id) {
@@ -53,6 +52,6 @@ export const POST = route(async (req, { params }: Ctx) => {
     description: input.description,
   });
   publish({ type: "list", listId: task.listId });
-  if (!entry) return NextResponse.json({ ok: true, deleted: true });
-  return NextResponse.json(entry, { status: 201 });
+  if (!entry) return ok({ ok: true, deleted: true });
+  return ok(entry);
 });

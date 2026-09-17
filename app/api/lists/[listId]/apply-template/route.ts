@@ -1,9 +1,8 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/permissions";
 import { taskInclude } from "@/lib/queries";
-import { ApiError, readJson, route } from "@/lib/api-helpers";
+import { ApiError, readJson, route, ok } from "@/lib/api-helpers";
 import { publish } from "@/lib/events";
 
 type Ctx = { params: Promise<{ listId: string }> };
@@ -53,5 +52,5 @@ export const POST = route(async (req, { params }: Ctx) => {
     data: { taskId: task.id, userId: user.id, type: "created", data: { fromTemplate: template.name } },
   });
   publish({ type: "list", listId });
-  return NextResponse.json(task, { status: 201 });
+  return ok(task);
 });

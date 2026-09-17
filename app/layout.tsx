@@ -10,7 +10,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Open ClickUp",
+  title: "CSG-PM",
   description: "项目管理，按你的方式。",
 };
 

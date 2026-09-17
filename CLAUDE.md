@@ -1,6 +1,6 @@
 @AGENTS.md
 
-# Open ClickUp — a ClickUp clone
+# CSG-PM
 
 Feature-parity clone of ClickUp's project/task management (no AI features). UX aims to be identical to ClickUp.
 

@@ -1,8 +1,7 @@
-import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { userSelect } from "@/lib/queries";
-import { route } from "@/lib/api-helpers";
+import { route, ok } from "@/lib/api-helpers";
 
 export const GET = route(async () => {
   const user = await requireUser();
@@ -18,5 +17,5 @@ export const GET = route(async () => {
     }),
     prisma.notification.count({ where: { userId: user.id, read: false } }),
   ]);
-  return NextResponse.json({ notifications, unread });
+  return ok({ notifications, unread });
 });

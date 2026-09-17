@@ -2,7 +2,7 @@
 
 ## One line
 
-**Open ClickUp** is an open-source, self-hostable project-management app that
+**CSG-PM** is an internal, self-hostable project-management app that
 gives teams the ClickUp *management* experience they already know — without
 per-seat pricing, lock-in, or AI gimmicks.
 

@@ -1,9 +1,8 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { StatusType } from "@/lib/generated/prisma/client";
 import { requireRole } from "@/lib/permissions";
-import { readJson, route, ApiError } from "@/lib/api-helpers";
+import { readJson, route, ApiError, ok } from "@/lib/api-helpers";
 
 type Ctx = { params: Promise<{ statusId: string }> };
 const schema = z.object({
@@ -23,7 +22,7 @@ export const PATCH = route(async (req, { params }: Ctx) => {
   if (body.type !== undefined) data.type = body.type as StatusType;
   if (body.wipLimit !== undefined) data.wipLimit = body.wipLimit;
   const status = await prisma.status.update({ where: { id: statusId }, data });
-  return NextResponse.json(status);
+  return ok(status);
 });
 
 export const DELETE = route(async (_req, { params }: Ctx) => {
@@ -42,5 +41,5 @@ export const DELETE = route(async (_req, { params }: Ctx) => {
   const fallback = siblings[0];
   await prisma.task.updateMany({ where: { statusId }, data: { statusId: fallback.id } });
   await prisma.status.delete({ where: { id: statusId } });
-  return NextResponse.json({ ok: true, movedTo: fallback.id });
+  return ok({ ok: true, movedTo: fallback.id });
 });

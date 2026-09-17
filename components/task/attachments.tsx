@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Paperclip, Upload, X, FileText, Download } from "lucide-react";
-import { apiSend } from "@/lib/api";
+import { apiSend, readEnvelope } from "@/lib/api";
 import type { TaskDetail } from "@/lib/queries";
 import { useT } from "@/lib/i18n";
 
@@ -38,10 +38,7 @@ export function Attachments({
           method: "POST",
           body: form,
         });
-        if (!res.ok) {
-          const data = await res.json().catch(() => ({}));
-          throw new Error(data.error ?? t("attach.uploadFailed"));
-        }
+        await readEnvelope(res);
       }
     },
     onSuccess: () => {

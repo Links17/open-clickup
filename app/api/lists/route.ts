@@ -1,8 +1,7 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createListWithDefaults } from "@/lib/hierarchy";
 import { requireRole } from "@/lib/permissions";
-import { readJson, route } from "@/lib/api-helpers";
+import { readJson, route, ok } from "@/lib/api-helpers";
 
 const schema = z.object({
   spaceId: z.string().min(1),
@@ -14,5 +13,5 @@ export const POST = route(async (req) => {
   await requireRole("MEMBER");
   const { spaceId, folderId, name } = await readJson(req, schema);
   const list = await createListWithDefaults({ spaceId, folderId: folderId ?? null, name });
-  return NextResponse.json(list, { status: 201 });
+  return ok(list);
 });

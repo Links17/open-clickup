@@ -1,9 +1,8 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { CustomFieldType } from "@/lib/generated/prisma/client";
 import { requireRole } from "@/lib/permissions";
-import { readJson, route } from "@/lib/api-helpers";
+import { readJson, route, ok } from "@/lib/api-helpers";
 import { OPTION_COLORS, fieldNeedsOptions } from "@/lib/custom-fields";
 
 type Ctx = { params: Promise<{ listId: string }> };
@@ -45,5 +44,5 @@ export const POST = route(async (req, { params }: Ctx) => {
     },
     include: { options: { orderBy: { position: "asc" } } },
   });
-  return NextResponse.json(field, { status: 201 });
+  return ok(field);
 });

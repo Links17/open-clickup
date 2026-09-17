@@ -1,8 +1,7 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/permissions";
-import { readJson, route } from "@/lib/api-helpers";
+import { readJson, route, ok } from "@/lib/api-helpers";
 
 type Ctx = { params: Promise<{ spaceId: string }> };
 
@@ -19,7 +18,7 @@ const schema = z.object({
 export const GET = route(async (_req, { params }: Ctx) => {
   const { spaceId } = await params;
   const tags = await prisma.tag.findMany({ where: { spaceId }, orderBy: { name: "asc" } });
-  return NextResponse.json(tags);
+  return ok(tags);
 });
 
 export const POST = route(async (req, { params }: Ctx) => {
@@ -32,5 +31,5 @@ export const POST = route(async (req, { params }: Ctx) => {
     create: { spaceId, name, color: color ?? PALETTE[count % PALETTE.length] },
     update: {},
   });
-  return NextResponse.json(tag, { status: 201 });
+  return ok(tag);
 });

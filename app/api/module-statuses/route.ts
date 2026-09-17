@@ -1,8 +1,7 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { StatusType } from "@/lib/generated/prisma/client";
 import { requireRole } from "@/lib/permissions";
-import { readJson, route } from "@/lib/api-helpers";
+import { readJson, route, ok } from "@/lib/api-helpers";
 import {
   ensureModuleStatuses,
   createModuleStatus,
@@ -20,7 +19,7 @@ const reorderSchema = z.object({ ids: z.array(z.string()).min(1) });
 export const GET = route(async () => {
   const { workspaceId } = await requireRole("MEMBER");
   const statuses = await ensureModuleStatuses(workspaceId);
-  return NextResponse.json(statuses);
+  return ok(statuses);
 });
 
 export const POST = route(async (req) => {
@@ -32,12 +31,12 @@ export const POST = route(async (req) => {
     color,
     type: type as StatusType | undefined,
   });
-  return NextResponse.json(created, { status: 201 });
+  return ok(created);
 });
 
 export const PUT = route(async (req) => {
   const { workspaceId } = await requireRole("MEMBER");
   const { ids } = await readJson(req, reorderSchema);
   await reorderModuleStatuses(workspaceId, ids);
-  return NextResponse.json({ ok: true });
+  return ok({ ok: true });
 });

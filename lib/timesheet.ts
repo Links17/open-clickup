@@ -281,8 +281,15 @@ export async function descendantTaskIds(rootIds: string[]): Promise<string[]> {
 }
 
 export async function listTimeGraph(listId: string) {
+  return listsTimeGraph([listId]);
+}
+
+export async function listsTimeGraph(listIds: string[]) {
+  if (listIds.length === 0) {
+    return { nodes: [] as { id: string; parentId: string | null }[], entries: [] as never[] };
+  }
   const nodes = await prisma.task.findMany({
-    where: { listId, archived: false },
+    where: { listId: { in: listIds }, archived: false },
     select: { id: true, parentId: true },
   });
   const entries = await prisma.timeEntry.findMany({

@@ -1,8 +1,7 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/permissions";
-import { readJson, route } from "@/lib/api-helpers";
+import { readJson, route, ok } from "@/lib/api-helpers";
 
 type Ctx = { params: Promise<{ checklistId: string }> };
 const schema = z.object({ name: z.string().trim().min(1, "name is required") });
@@ -15,5 +14,5 @@ export const POST = route(async (req, { params }: Ctx) => {
   const item = await prisma.checklistItem.create({
     data: { checklistId, name, position: (last?.position ?? 0) + 1000 },
   });
-  return NextResponse.json(item, { status: 201 });
+  return ok(item);
 });

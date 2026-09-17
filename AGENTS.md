@@ -1,6 +1,6 @@
 # AGENTS.md — start here
 
-You're an AI agent (or human) about to work on **Open ClickUp**. This file is the
+You're an AI agent (or human) about to work on **CSG-PM**. This file is the
 entrypoint to the project's guidance. Read it fully, then follow the links to the
 deeper docs before making changes.
 
@@ -9,9 +9,8 @@ deeper docs before making changes.
 
 ## What this is
 
-An open-source, self-hostable **ClickUp clone for project/task management** —
-feature parity for *management* (no AI features), with a UX intended to match
-ClickUp closely. Next.js 16 + React 19 + Prisma 7 + Postgres. MIT-licensed.
+**CSG-PM** is CSG-IOT's self-hosted project/task management app. Next.js 16 +
+React 19 + Prisma 7 + Postgres. Feishu login, R2 attachments. MIT-licensed.
 
 → Product vision, scope, and non-negotiables: **[docs/vision.md](docs/vision.md)**
 

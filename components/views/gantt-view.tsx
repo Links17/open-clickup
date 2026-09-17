@@ -47,32 +47,48 @@ function barGeometry(task: TaskWithRelations, start: Date, rowIndex: number): Ge
   };
 }
 
+export type GanttLaunchMark = { date: Date | string; label?: string };
+
 export function GanttView({
   data,
   onOpenTask,
+  launchDates,
 }: {
-  data: ListData;
+  data: Pick<ListData, "tasks" | "dependencies">;
   onOpenTask: (id: string) => void;
+  launchDates?: GanttLaunchMark[];
 }) {
   const tasks = data.tasks;
   const dependencies = data.dependencies;
-  const update = useUpdateTask(data.list.id);
-  const reschedule = (taskId: string, patch: TaskPatch) => update.mutate({ taskId, patch });
+  const update = useUpdateTask(undefined);
+  const reschedule = (taskId: string, patch: TaskPatch, listId: string) =>
+    update.mutate({ taskId, patch, listId });
   const { t, dateLocale } = useI18n();
 
   const { start, days } = useMemo(() => {
     const dates: Date[] = [];
-    for (const t of tasks) {
-      if (t.startDate) dates.push(new Date(t.startDate));
-      if (t.dueDate) dates.push(new Date(t.dueDate));
+    for (const task of tasks) {
+      if (task.startDate) dates.push(new Date(task.startDate));
+      if (task.dueDate) dates.push(new Date(task.dueDate));
     }
+    for (const mark of launchDates ?? []) dates.push(new Date(mark.date));
     const today = startOfDay(new Date());
     let min = dates.length ? new Date(Math.min(...dates.map((d) => +d))) : today;
     let max = dates.length ? new Date(Math.max(...dates.map((d) => +d))) : addDays(today, 14);
     min = startOfDay(addDays(min < today ? min : today, -3));
     max = startOfDay(addDays(max > today ? max : today, 7));
     return { start: min, days: eachDayOfInterval({ start: min, end: max }) };
-  }, [tasks]);
+  }, [tasks, launchDates]);
+
+  const launchMarks = useMemo(() => {
+    return (launchDates ?? [])
+      .map((mark) => {
+        const day = startOfDay(new Date(mark.date));
+        const offset = differenceInCalendarDays(day, start);
+        return { ...mark, day, offset };
+      })
+      .filter((m) => m.offset >= 0 && m.offset < days.length);
+  }, [launchDates, start, days.length]);
 
   // bar geometry per task (for drawing dependency arrows)
   const geo = useMemo(() => {
@@ -132,7 +148,7 @@ export function GanttView({
             </div>
             {/* day row */}
             <div className="flex border-b border-cu-border">
-              {days.map((d) => (
+              {days.map((d, i) => (
                 <div
                   key={+d}
                   className={cn(
@@ -145,6 +161,9 @@ export function GanttView({
                   <div className={cn(isToday(d) && "mx-auto flex h-4 w-4 items-center justify-center rounded-full bg-cu-purple text-white")}>
                     {format(d, "d")}
                   </div>
+                  {launchMarks.some((m) => m.offset === i) && (
+                    <div className="pb-0.5 text-[9px] font-semibold text-cu-purple">{t("overview.launchMarker")}</div>
+                  )}
                 </div>
               ))}
             </div>
@@ -161,6 +180,14 @@ export function GanttView({
               days={days}
               onOpenTask={onOpenTask}
               onReschedule={reschedule}
+            />
+          ))}
+          {launchMarks.map((m) => (
+            <div
+              key={`${m.offset}-${String(m.date)}`}
+              title={m.label ?? t("overview.launchMarker")}
+              className="pointer-events-none absolute top-0 z-[4] w-px bg-cu-purple/70"
+              style={{ left: NAME_W + m.offset * DAY_W + DAY_W / 2, height: Math.max(tasks.length, 1) * ROW_H }}
             />
           ))}
           {arrows.length > 0 && (
@@ -215,7 +242,7 @@ function GanttRow({
   start: Date;
   days: Date[];
   onOpenTask: (id: string) => void;
-  onReschedule: (taskId: string, patch: TaskPatch) => void;
+  onReschedule: (taskId: string, patch: TaskPatch, listId: string) => void;
 }) {
   const s = task.startDate ? startOfDay(new Date(task.startDate)) : task.dueDate ? startOfDay(new Date(task.dueDate)) : null;
   const e = task.dueDate ? startOfDay(new Date(task.dueDate)) : s;
@@ -277,7 +304,7 @@ function GanttRow({
       const newStart = addDays(s, dd);
       patch.startDate = noonISO(newStart > e ? e : newStart);
     }
-    onReschedule(task.id, patch);
+    onReschedule(task.id, patch, task.listId);
   }
 
   return (

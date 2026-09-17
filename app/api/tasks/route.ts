@@ -1,8 +1,7 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createTask } from "@/lib/tasks";
 import { requireRole } from "@/lib/permissions";
-import { readJson, route } from "@/lib/api-helpers";
+import { readJson, route, ok } from "@/lib/api-helpers";
 
 const schema = z.object({
   listId: z.string().min(1),
@@ -25,5 +24,5 @@ export const POST = route(async (req) => {
     assigneeIds: body.assigneeIds ?? [],
     createdById: user.id,
   });
-  return NextResponse.json(task, { status: 201 });
+  return ok(task);
 });

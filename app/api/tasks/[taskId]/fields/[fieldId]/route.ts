@@ -1,8 +1,7 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/permissions";
-import { readJson, route } from "@/lib/api-helpers";
+import { readJson, route, ok } from "@/lib/api-helpers";
 
 type Ctx = { params: Promise<{ taskId: string; fieldId: string }> };
 const schema = z.object({ value: z.any() });
@@ -21,7 +20,7 @@ export const PUT = route(async (req, { params }: Ctx) => {
 
   if (isEmpty) {
     await prisma.customFieldValue.deleteMany({ where: { taskId, customFieldId: fieldId } });
-    return NextResponse.json({ ok: true, cleared: true });
+    return ok({ ok: true, cleared: true });
   }
 
   const saved = await prisma.customFieldValue.upsert({
@@ -29,5 +28,5 @@ export const PUT = route(async (req, { params }: Ctx) => {
     create: { taskId, customFieldId: fieldId, value },
     update: { value },
   });
-  return NextResponse.json(saved);
+  return ok(saved);
 });

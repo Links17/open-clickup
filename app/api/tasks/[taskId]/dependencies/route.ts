@@ -1,8 +1,7 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
-import { ApiError, readJson, route } from "@/lib/api-helpers";
+import { ApiError, readJson, route, ok } from "@/lib/api-helpers";
 import { publish } from "@/lib/events";
 
 type Ctx = { params: Promise<{ taskId: string }> };
@@ -44,5 +43,5 @@ export const POST = route(async (req, { params }: Ctx) => {
 
   const dep = await prisma.taskDependency.create({ data: { blockerId, blockedId } });
   publish({ type: "list", listId: task.listId });
-  return NextResponse.json(dep, { status: 201 });
+  return ok(dep);
 });

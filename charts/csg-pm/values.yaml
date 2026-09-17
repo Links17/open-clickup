@@ -1,0 +1,56 @@
+replicaCount: 1
+fullnameOverride: csg-pm
+nameOverride: csg-pm
+
+image:
+  repository: iteam-harbor.seeed.cn/csg-pm/csg-pm
+  tag: latest
+  pullPolicy: Always
+
+imagePullSecrets:
+  - name: harbor-registry
+
+containerPort: 3000
+
+service:
+  type: ClusterIP
+  port: 80
+
+strategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxSurge: 1
+    maxUnavailable: 0
+
+probe:
+  enabled: true
+  path: /api/health
+  periodSeconds: 10
+  timeoutSeconds: 3
+  failureThreshold: 3
+  startupPeriodSeconds: 5
+  startupFailureThreshold: 60
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: "1"
+    memory: 1Gi
+
+secret:
+  enabled: true
+  name: csg-pm-secret
+  # Override via values-secret.yaml (gitignored). Do not commit real credentials.
+  data: {}
+
+istio:
+  enabled: true
+  gateway:
+    enabled: true
+    name: csg-pm
+    selector:
+      istio: ingressgateway
+    hosts:
+      - iteam-test-csg-pm.seeed.cc

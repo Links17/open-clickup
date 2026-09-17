@@ -1,8 +1,7 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/permissions";
-import { readJson, route, ApiError } from "@/lib/api-helpers";
+import { readJson, route, ApiError, ok } from "@/lib/api-helpers";
 
 const COLORS = ["#7b68ee", "#fd71af", "#ff5722", "#ff7800", "#2ecd6f", "#1bbc9c", "#0ab1e8", "#9b59b6"];
 const ICONS = ["🚀", "📣", "⚙️", "🎯", "💡", "📊", "🛠️", "🌱"];
@@ -25,5 +24,5 @@ export const POST = route(async (req) => {
       position: count,
     },
   });
-  return NextResponse.json(space, { status: 201 });
+  return ok(space);
 });

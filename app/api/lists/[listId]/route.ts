@@ -1,10 +1,9 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getListData } from "@/lib/queries";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { requireRole } from "@/lib/permissions";
-import { readJson, route, ApiError } from "@/lib/api-helpers";
+import { readJson, route, ApiError, ok } from "@/lib/api-helpers";
 
 type Ctx = { params: Promise<{ listId: string }> };
 const schema = z.object({
@@ -17,7 +16,7 @@ export const GET = route(async (_req, { params }: Ctx) => {
   await requireUser();
   const data = await getListData(listId);
   if (!data) throw new ApiError(404, "List not found");
-  return NextResponse.json(data);
+  return ok(data);
 });
 
 export const PATCH = route(async (req, { params }: Ctx) => {
@@ -25,12 +24,12 @@ export const PATCH = route(async (req, { params }: Ctx) => {
   await requireRole("MEMBER");
   const data = await readJson(req, schema);
   const list = await prisma.list.update({ where: { id: listId }, data });
-  return NextResponse.json(list);
+  return ok(list);
 });
 
 export const DELETE = route(async (_req, { params }: Ctx) => {
   const { listId } = await params;
   await requireRole("MEMBER");
   await prisma.list.delete({ where: { id: listId } });
-  return NextResponse.json({ ok: true });
+  return ok({ ok: true });
 });

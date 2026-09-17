@@ -80,17 +80,19 @@ export function TagChip({ name, color, className }: { name: string; color: strin
 export function DueDate({
   date,
   done,
+  delayed,
   className,
 }: {
   date: Date | string | null;
   done?: boolean;
+  delayed?: boolean;
   className?: string;
 }) {
   const { t, dateLocale } = useI18n();
   if (!date) return null;
   const d = typeof date === "string" ? new Date(date) : date;
   const diff = differenceInCalendarDays(d, new Date());
-  const overdue = diff < 0 && !done;
+  const overdue = Boolean(delayed) || (diff < 0 && !done);
   const soon = diff === 0 || diff === 1;
 
   let label: string;

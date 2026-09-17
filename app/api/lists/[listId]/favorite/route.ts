@@ -1,7 +1,6 @@
-import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
-import { route } from "@/lib/api-helpers";
+import { route, ok } from "@/lib/api-helpers";
 import { publish } from "@/lib/events";
 
 type Ctx = { params: Promise<{ listId: string }> };
@@ -20,5 +19,5 @@ export const POST = route(async (_req, { params }: Ctx) => {
     await prisma.favorite.create({ data: { userId: user.id, listId } });
   }
   publish({ type: "bootstrap" });
-  return NextResponse.json({ favorited: !existing });
+  return ok({ favorited: !existing });
 });

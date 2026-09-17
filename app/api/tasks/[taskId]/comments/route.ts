@@ -1,9 +1,8 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/permissions";
 import { userSelect } from "@/lib/queries";
-import { readJson, route } from "@/lib/api-helpers";
+import { readJson, route, ok } from "@/lib/api-helpers";
 import { extractMentionIds, createNotifications } from "@/lib/notifications";
 import { publish } from "@/lib/events";
 
@@ -60,5 +59,5 @@ export const POST = route(async (req, { params }: Ctx) => {
       });
     }
   }
-  return NextResponse.json(comment, { status: 201 });
+  return ok(comment);
 });

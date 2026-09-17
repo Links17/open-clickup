@@ -9,6 +9,8 @@ services:
       POSTGRES_USER: clickuppp
       POSTGRES_PASSWORD: clickuppp
       POSTGRES_DB: clickuppp
+    ports:
+      - "5544:5432"
     volumes:
       - clickuppp-prod-data:/var/lib/postgresql/data
     healthcheck:
@@ -25,11 +27,16 @@ services:
     environment:
       DATABASE_URL: postgresql://clickuppp:clickuppp@db:5432/clickuppp
       NODE_ENV: production
+      R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+      R2_BUCKET: ${R2_BUCKET:-}
+      R2_PUBLIC_BASE: ${R2_PUBLIC_BASE:-}
     depends_on:
       db:
         condition: service_healthy
     ports:
-      - "3000:3000"
+      - "8090:3000"
     healthcheck:
       test: ["CMD-SHELL", "node -e \"fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
       interval: 15s

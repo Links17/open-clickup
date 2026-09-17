@@ -34,6 +34,7 @@ import type { Priority } from "@/lib/enums";
 import { StatusCircle } from "@/components/menus/status-control";
 import { PriorityFlag, DueDate, TagChip } from "@/components/ui/primitives";
 import { AvatarStack } from "@/components/ui/avatar";
+import { isCompleteType } from "@/lib/status";
 
 type Columns = Record<string, TaskWithRelations[]>;
 
@@ -414,7 +415,9 @@ function Card({ task, overlay }: { task: TaskWithRelations; overlay?: boolean })
       )}
 
       <div className="mt-2 flex items-center gap-2 pl-5 text-cu-text-tertiary">
-        {task.dueDate && <DueDate date={task.dueDate} done={task.status.type === "DONE"} />}
+        {task.dueDate && (
+          <DueDate date={task.dueDate} done={isCompleteType(task.status.type)} delayed={task.delayed} />
+        )}
         <div className="ml-auto flex items-center gap-2">
           {task._count.subtasks > 0 && (
             <span className="flex items-center gap-0.5 text-[11px]">

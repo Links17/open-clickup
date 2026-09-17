@@ -65,7 +65,7 @@ async function main() {
   console.log("🏢 Creating workspace...");
   const workspace = await prisma.workspace.create({
     data: {
-      name: "Acme Inc.",
+      name: "CSG-IOT",
       color: "#7b68ee",
       members: {
         create: users.map((u, i) => ({
@@ -84,6 +84,10 @@ async function main() {
       type: s.type as StatusType,
       position: i,
     })),
+  });
+  const defaultFolderStatus = await prisma.workspaceModuleStatus.findFirstOrThrow({
+    where: { workspaceId: workspace.id },
+    orderBy: { position: "asc" },
   });
 
   // helper to build a list with statuses + default views
@@ -136,7 +140,7 @@ async function main() {
   );
 
   const sprintFolder = await prisma.folder.create({
-    data: { spaceId: product.id, name: "Sprints", position: 0 },
+    data: { spaceId: product.id, name: "Sprints", position: 0, statusId: defaultFolderStatus.id },
   });
   const sprintList = await createList({ spaceId: product.id, folderId: sprintFolder.id, name: "Sprint 24", color: "#7b68ee", position: 0 });
   await createList({ spaceId: product.id, folderId: sprintFolder.id, name: "Sprint 25", color: "#fd71af", position: 1 });
@@ -209,7 +213,7 @@ async function main() {
         startDate: t.start != null ? daysFromNow(t.start) : null,
         dueDate: t.due != null ? daysFromNow(t.due) : null,
         timeEstimate: t.hours != null ? t.hours * 60 : null,
-        completedAt: status.type === "DONE" ? new Date() : null,
+        completedAt: status.type === "DONE" || status.type === "CLOSED" ? new Date() : null,
         createdById: users[0].id,
         assignees: { create: (t.assignees ?? []).map((i) => ({ userId: users[i].id })) },
         tags: { create: (t.tags ?? []).map((i) => ({ tagId: tags[i].id })) },

@@ -4,6 +4,7 @@ export type ModuleRecord = {
   name: string;
   position: number;
   statusId?: string;
+  productCode?: string | null;
 };
 
 export type ModuleStat = { done: number; total: number };

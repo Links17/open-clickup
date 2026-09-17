@@ -13,10 +13,16 @@ export async function listModules(workspaceId: string) {
   });
 }
 
+function normalizeProductCode(value: string | null | undefined) {
+  const trimmed = value?.trim() ?? "";
+  return trimmed ? trimmed : null;
+}
+
 export async function createModule(input: {
   workspaceId: string;
   name: string;
   parentId?: string | null;
+  productCode?: string | null;
 }) {
   const parentId = input.parentId ?? null;
   if (parentId) {
@@ -35,6 +41,7 @@ export async function createModule(input: {
       parentId,
       statusId: await defaultModuleStatusId(input.workspaceId),
       name: input.name,
+      productCode: parentId ? null : normalizeProductCode(input.productCode),
       position: (last?.position ?? 0) + 1000,
     },
   });
@@ -45,14 +52,20 @@ export async function createModule(input: {
 export async function updateModule(
   moduleId: string,
   workspaceId: string,
-  patch: { name?: string; parentId?: string | null; position?: number; statusId?: string },
+  patch: { name?: string; parentId?: string | null; position?: number; statusId?: string; productCode?: string | null },
 ) {
   const existing = await prisma.featureModule.findUnique({ where: { id: moduleId } });
   if (!existing || existing.workspaceId !== workspaceId) {
     throw new ApiError(404, "Module not found");
   }
 
-  const data: { name?: string; parentId?: string | null; position?: number; statusId?: string } = {};
+  const data: {
+    name?: string;
+    parentId?: string | null;
+    position?: number;
+    statusId?: string;
+    productCode?: string | null;
+  } = {};
   if (patch.name !== undefined) data.name = patch.name;
   if (patch.position !== undefined) data.position = patch.position;
 
@@ -64,6 +77,12 @@ export async function updateModule(
     data.statusId = patch.statusId;
   }
 
+  if (patch.productCode !== undefined) {
+    const nextParent = patch.parentId !== undefined ? patch.parentId : existing.parentId;
+    if (nextParent) throw new ApiError(400, "Only products can have a product code");
+    data.productCode = normalizeProductCode(patch.productCode);
+  }
+
   if (patch.parentId !== undefined) {
     const parentId = patch.parentId;
     if (parentId) {
@@ -71,6 +90,7 @@ export async function updateModule(
       if (!parent || parent.workspaceId !== workspaceId) {
         throw new ApiError(400, "Parent module not found in this workspace.");
       }
+      data.productCode = null;
     }
     const siblings = await prisma.featureModule.findMany({
       where: { workspaceId },

@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { fail, ok } from "@/lib/api-helpers";
 import { prisma } from "@/lib/db";
 
 // Unauthenticated liveness/readiness probe for load balancers, uptime
@@ -7,8 +7,8 @@ import { prisma } from "@/lib/db";
 export async function GET() {
   try {
     await prisma.$queryRaw`SELECT 1`;
-    return NextResponse.json({ status: "ok", db: true });
+    return ok({ status: "ok", db: true });
   } catch {
-    return NextResponse.json({ status: "error", db: false }, { status: 503 });
+    return fail(503, "Database unreachable");
   }
 }

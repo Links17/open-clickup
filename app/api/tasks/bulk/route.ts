@@ -1,10 +1,11 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { Priority } from "@/lib/generated/prisma/client";
 import { requireRole } from "@/lib/permissions";
-import { readJson, route } from "@/lib/api-helpers";
+import { readJson, route, ok } from "@/lib/api-helpers";
 import { publish } from "@/lib/events";
+import { isCompleteType } from "@/lib/status";
+import { computeDelayed } from "@/lib/overview-stats";
 
 async function notifyLists(ids: string[]) {
   const tasks = await prisma.task.findMany({ where: { id: { in: ids } }, select: { listId: true } });
@@ -30,18 +31,41 @@ export const POST = route(async (req) => {
   if (del) {
     await notifyLists(ids); // resolve listIds before the rows are gone
     await prisma.task.deleteMany({ where: { id: { in: ids } } });
-    return NextResponse.json({ ok: true, deleted: ids.length });
+    return ok({ ok: true, deleted: ids.length });
   }
 
   if (patch?.statusId || patch?.priority !== undefined) {
-    const data: Record<string, unknown> = {};
-    if (patch.statusId) {
-      data.statusId = patch.statusId;
-      const st = await prisma.status.findUnique({ where: { id: patch.statusId } });
-      data.completedAt = st?.type === "DONE" ? new Date() : null;
-    }
-    if (patch.priority !== undefined) data.priority = patch.priority as Priority | null;
-    await prisma.task.updateMany({ where: { id: { in: ids } }, data });
+    const st = patch.statusId ? await prisma.status.findUnique({ where: { id: patch.statusId } }) : null;
+    const rows = await prisma.task.findMany({
+      where: { id: { in: ids } },
+      include: { status: { select: { type: true } } },
+    });
+    const now = new Date();
+    await prisma.$transaction(
+      rows.map((row) => {
+        const statusType = st?.type ?? row.status.type;
+        const nowComplete = isCompleteType(statusType);
+        const completedAt = patch.statusId
+          ? nowComplete
+            ? (row.completedAt ?? now)
+            : null
+          : row.completedAt;
+        return prisma.task.update({
+          where: { id: row.id },
+          data: {
+            ...(patch.statusId ? { statusId: patch.statusId, completedAt } : {}),
+            ...(patch.priority !== undefined ? { priority: patch.priority as Priority | null } : {}),
+            delayed: computeDelayed({
+              dueDate: row.dueDate,
+              statusType,
+              completedAt,
+              previouslyDelayed: row.delayed,
+              now,
+            }),
+          },
+        });
+      }),
+    );
   }
 
   if (patch?.assigneeIds) {
@@ -57,5 +81,5 @@ export const POST = route(async (req) => {
   }
 
   await notifyLists(ids);
-  return NextResponse.json({ ok: true, updated: ids.length });
+  return ok({ ok: true, updated: ids.length });
 });

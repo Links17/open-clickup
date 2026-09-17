@@ -8,6 +8,7 @@ import { Link2, Plus, X, Search } from "lucide-react";
 import { apiGet, apiSend } from "@/lib/api";
 import type { TaskDetail } from "@/lib/queries";
 import { useT } from "@/lib/i18n";
+import { isCompleteType } from "@/lib/status";
 
 type LinkedTask = TaskDetail["blockedBy"][number]["blocker"];
 type DepType = "waiting_on" | "blocking";
@@ -93,7 +94,7 @@ function DepGroup({ label, children }: { label: string; children: React.ReactNod
 
 function DepRow({ task, onRemove }: { task: LinkedTask; onRemove: () => void }) {
   const router = useRouter();
-  const done = task.status.type === "DONE";
+  const done = isCompleteType(task.status.type);
   return (
     <div className="group flex items-center gap-2 border-b border-cu-border px-3 py-2 last:border-0 hover:bg-cu-hover">
       <span

@@ -1,17 +1,10 @@
 <div align="center">
 
-# Open ClickUp
+# CSG-PM
 
-**The open-source, self-hostable project management platform.**
+CSG-IOT 项目管理平台。飞书登录，自托管 Postgres，附件走 Cloudflare R2。
 
-Hierarchy, five views, custom fields, real-time collaboration and dark mode — own your data, no per-seat pricing.
-
-[![CI](https://github.com/goshops-com/open-clickup/actions/workflows/ci.yml/badge.svg)](https://github.com/goshops-com/open-clickup/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-7b68ee.svg)](LICENSE)
-![Next.js](https://img.shields.io/badge/Next.js-16-000000.svg)
-![React](https://img.shields.io/badge/React-19-149eca.svg)
-![Postgres](https://img.shields.io/badge/Postgres-16-336791.svg)
-[![PRs welcome](https://img.shields.io/badge/PRs-welcome-2ecd6f.svg)](CONTRIBUTING.md)
+[仓库](https://iteam-gitlab.seeed.cn/csg-public/csg-pm) · Next.js 16 · Postgres 16 · Helm + Istio
 
 </div>
 
@@ -19,168 +12,103 @@ Hierarchy, five views, custom fields, real-time collaboration and dark mode — 
 
 ---
 
-## Why Open ClickUp
-
-- **Self-hostable** — run it on your own infrastructure with a single Postgres database. Your data stays yours.
-- **No per-seat pricing** — invite the whole team; it's MIT-licensed and free.
-- **Familiar, fast UX** — the workflows you already know (lists, boards, sprints) with instant, optimistic interactions and live updates.
-- **Hackable** — a clean, modern, fully-typed codebase you can extend or embed.
-
-## ✨ Features
-
-**Hierarchy** — Workspaces → Spaces → Folders → Lists → Tasks → Subtasks, with inline create / rename / delete.
-
-**5 views** (per list, each with its own saved configuration):
-- **List** — grouped, inline-editable, drag-to-reorder, custom-field columns
-- **Board** — Kanban with drag-and-drop, collapsible columns, WIP limits
-- **Calendar** — month & week views, drag tasks to reschedule
-- **Gantt** — timeline with start→due bars you can drag/resize, plus dependency arrows
-- **Table** — spreadsheet-style grid with multi-select
-
-**Tasks** — rich-text descriptions, custom statuses, priorities, multiple assignees, start/due dates, tags, **custom fields** (text, number, dropdown, labels, date, checkbox, rating…), subtasks, **checklists**, **time tracking** (estimates + live timer), **dependencies** (waiting-on / blocking), **recurring** tasks, **file attachments**, watchers, duplicate, and move-between-lists.
-
-**Collaboration** — threaded **comments** with **@mentions**, emoji reactions, edit/delete and resolve; an **Inbox** with notifications (mentions, assignments, comments); a per-task **activity timeline**; and live updates over SSE.
-
-**Productivity** — filter / sort / **group-by** (status · assignee · priority) on every view, a **⌘K command palette**, keyboard shortcuts, **multi-select + bulk actions**, **task templates**, **favorites**, a "My Work" home, a status-workflow editor, **dark mode**, and a mobile-responsive layout.
-
-**Built to run in production** — email/password **auth with server-side sessions** (scrypt-hashed), **role-based permissions**, a fully **Zod-validated** API, security headers + auth rate limiting, a `/api/health` probe, a one-command **Docker** self-host, and unit + e2e tests in CI.
-
-![My Work](screenshots/home.png)
-
-| Board | Calendar | Gantt (with dependencies) |
-|---|---|---|
-| ![Board](screenshots/board.png) | ![Calendar](screenshots/calendar.png) | ![Gantt](screenshots/gantt.png) |
-
-| Task detail | Command palette (⌘K) | Dark mode |
-|---|---|---|
-| ![Task modal](screenshots/task-modal.png) | ![Command palette](screenshots/command-palette.png) | ![Dark mode](screenshots/dark-mode.png) |
-
----
-
-## 🧰 Tech stack
-
-| Layer | Choice |
-|---|---|
-| Framework | [Next.js 16](https://nextjs.org) (App Router, Turbopack) · React 19 |
-| Language | TypeScript |
-| Styling | Tailwind CSS 4 |
-| Database | PostgreSQL + [Prisma 7](https://www.prisma.io) (pg driver adapter) |
-| Data fetching | TanStack Query (optimistic updates) |
-| Realtime | Server-Sent Events |
-| Drag & drop | dnd-kit |
-| UI primitives | Radix UI |
-| Rich text | Tiptap |
-| Validation | Zod |
-
----
-
-## 🚀 Getting started
-
-**Prerequisites:** Node 20+, pnpm, Docker (for Postgres).
+## 仓库
 
 ```bash
-# 1. Install dependencies
+git clone git@iteam-gitlab.seeed.cn:csg-public/csg-pm.git
+cd csg-pm
+```
+
+- GitLab：`https://iteam-gitlab.seeed.cn/csg-public/csg-pm`
+- 镜像：`iteam-harbor.seeed.cn/csg-pm/csg-pm:latest`
+
+默认 `origin` 指向上述 GitLab。
+
+---
+
+## 本地开发
+
+**环境：** Node 20+、pnpm、Docker（本地 Postgres）。
+
+```bash
 pnpm install
-
-# 2. Start Postgres (localhost:5544)
-docker compose up -d
-
-# 3. Configure env, run migrations, seed demo data
-cp .env.example .env
+docker compose up -d          # Postgres → localhost:5544
+cp .env.example .env          # 填飞书应用、R2、DATABASE_URL
 pnpm prisma migrate dev
-pnpm db:seed
-
-# 4. Run the dev server
-pnpm dev
+pnpm dev                      # http://127.0.0.1:8090
 ```
 
-Open **http://localhost:3000** and log in with the seeded account (or create your own):
+登录只用飞书。`FEISHU_REDIRECT_URI` 必须和飞书应用「重定向 URL」完全一致（`localhost` ≠ `127.0.0.1`）。
 
-```
-email:    santiago@clickuppp.dev
-password: password
-```
+主要环境变量见 `.env.example`：
 
-## 🐳 Self-hosting
-
-**Docker (app + database, one command):**
-
-```bash
-docker compose -f docker-compose.prod.yml up --build
-# → http://localhost:3000  (migrations run automatically on boot)
-
-# optional: load sample data
-docker compose -f docker-compose.prod.yml exec app pnpm db:seed
-```
-
-**Or run the Node server directly:**
-
-```bash
-pnpm build && pnpm start
-```
-
-Set `DATABASE_URL` to your Postgres instance and run `pnpm prisma migrate deploy` on deploy. The app runs anywhere Node 20+ runs (a VM, a container, or any Node host); point it at a managed or self-run Postgres. Real-time uses in-process pub/sub — for multiple instances behind a load balancer, swap it for Redis pub/sub (see `lib/events.ts`).
-
-A `GET /api/health` endpoint returns `200` when the database is reachable (`503` otherwise) for load-balancer and uptime checks; the Docker app container uses it as its healthcheck.
-
----
-
-## 📜 Scripts
-
-| Script | Description |
+| 变量 | 用途 |
 |---|---|
-| `pnpm dev` | Start the dev server (Turbopack) |
-| `pnpm build` / `pnpm start` | Production build / serve |
-| `pnpm db:seed` | Seed sample workspace, users, spaces, tasks |
-| `pnpm db:reset` | Reset the database and re-seed |
-| `pnpm db:studio` | Open Prisma Studio |
-| `pnpm lint` | Lint |
+| `DATABASE_URL` | Postgres 连接串 |
+| `FEISHU_APP_ID` / `FEISHU_APP_SECRET` | 飞书网页应用 |
+| `FEISHU_REDIRECT_URI` | OAuth 回调 |
+| `FEISHU_OWNER_OPEN_IDS` | 加入工作区时设为 OWNER 的 open_id |
+| `R2_*` | 附件 / 头像存储 |
 
 ---
 
-## 🗂️ Project structure
+## 构建镜像
 
-```
-app/
-  (app)/            # authenticated app shell + routes (list pages)
-  login/            # login / signup page
-  api/              # REST route handlers (Zod-validated) + SSE stream
-components/
-  views/            # list · board · calendar · gantt · table + filters
-  menus/            # status · priority · assignee · date · tag controls
-  task/             # task modal + checklists
-  sidebar/          # workspace navigation tree
-  ui/               # avatars, rich editor, primitives, theme toggle
-lib/
-  db.ts             # Prisma client (pg adapter)
-  auth.ts           # sessions + scrypt passwords
-  events.ts         # realtime pub/sub
-  queries.ts        # shared include shapes + payload types
-  grouping.ts       # group-by logic
-  view-state.ts     # filters / sort / group-by
-prisma/
-  schema.prisma     # data model
-  seed.ts           # demo data
+集群是 `linux/amd64`。在 ARM Mac 上交叉编译会走模拟，会很慢，优先在 x86 构建机或 CI 上构建。
+
+```bash
+docker build --platform linux/amd64 \
+  -t iteam-harbor.seeed.cn/csg-pm/csg-pm:latest .
+docker push iteam-harbor.seeed.cn/csg-pm/csg-pm:latest
 ```
 
----
-
-## 🗺️ Roadmap
-
-Future work is tracked as **[GitHub Issues labeled `roadmap`](https://github.com/goshops-com/open-clickup/issues?q=is%3Aissue+label%3Aroadmap)** — e.g. dashboards, automations, a public API + webhooks, Redis-backed real-time for multi-instance, S3 storage, SSO, docs/wiki, and more. Good entry points carry the `good first issue` label.
-
-## 🤝 Contributing
-
-Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
-
-**Building with an AI agent (or want the project's engineering guide)?** Start at
-**[AGENTS.md](AGENTS.md)**, which links to the product vision, the engineering
-principles, the end-to-end workflow, and the [decision records](docs/decisions/).
+Harbor 拉不到 Docker Hub 时，Dockerfile 使用 `iteam-harbor.seeed.cn/csg-public/node:20-alpine`。
 
 ---
 
-## 📄 License
+## Kubernetes（Helm + Istio）
 
-[MIT](LICENSE) © Santiago Cotto and contributors.
+Chart 在 `charts/csg-pm/`。命名空间 `csg-pm`，镜像策略 `Always`。
 
-<sub>ClickUp® is a trademark of its respective owner; this is an independent project and is not affiliated with or endorsed by ClickUp.</sub>
+```bash
+kubectl create namespace csg-pm
+kubectl label namespace csg-pm istio-injection=enabled --overwrite
+# 复制 Harbor 拉取密钥到该 ns，名称需为 harbor-registry
+
+# 密钥不要提交仓库：复制 values.yaml 结构，写入 charts/csg-pm/values-secret.yaml
+helm upgrade --install csg-pm ./charts/csg-pm -n csg-pm \
+  -f ./charts/csg-pm/values.yaml \
+  -f ./charts/csg-pm/values-secret.yaml
+```
+
+默认网关域名：`iteam-test-csg-pm.seeed.cc`（Istio ingress `192.168.201.128`）。改域名时同步 `istio.gateway.hosts` 和飞书回调：
+
+`http://<host>/api/auth/feishu/callback`
+
+健康检查：`GET /api/health`（库通返回 200）。
+
+---
+
+## 功能
+
+工作区 → Space → Folder → List → Task。列表 / 看板 / 日历 / 甘特 / 表格；模块与工时；飞书 SSO；R2 附件。
+
+工作区名称：**CSG-IOT**。
+
+---
+
+## 脚本
+
+| 命令 | 说明 |
+|---|---|
+| `pnpm dev` | 开发服务（默认 8090） |
+| `pnpm build` / `pnpm start` | 生产构建 / 启动 |
+| `pnpm prisma migrate deploy` | 应用迁移（镜像启动时也会跑） |
+| `pnpm db:seed` | 写入演示数据（会创建 CSG-IOT 工作区） |
+| `pnpm test` | 单元测试 |
+
+---
+
+## License
+
+MIT。

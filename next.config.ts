@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Feishu OAuth callback uses 127.0.0.1; Next treats that as a different origin from localhost.
+  allowedDevOrigins: ["127.0.0.1"],
   // Pin the workspace root to this project (multiple lockfiles exist on the machine).
   turbopack: {
     root: __dirname,

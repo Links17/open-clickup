@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { X, Camera } from "lucide-react";
-import { apiSend } from "@/lib/api";
+import { apiSend, readEnvelope } from "@/lib/api";
 import { initials } from "@/lib/utils";
 import { useWorkspace } from "@/components/workspace-context";
 import { useT } from "@/lib/i18n";
@@ -24,7 +24,7 @@ export function ProfileDialog({ open, onClose }: { open: boolean; onClose: () =>
       const form = new FormData();
       form.append("file", file);
       const res = await fetch("/api/me/avatar", { method: "POST", body: form });
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? t("profile.uploadFailed"));
+      await readEnvelope(res);
     },
     onSuccess: () => {
       setError(null);

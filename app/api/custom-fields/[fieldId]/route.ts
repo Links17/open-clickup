@@ -1,9 +1,8 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { Prisma } from "@/lib/generated/prisma/client";
 import { requireRole } from "@/lib/permissions";
-import { readJson, route, ApiError } from "@/lib/api-helpers";
+import { readJson, route, ApiError, ok } from "@/lib/api-helpers";
 import {
   OPTION_COLORS,
   diffFieldOptions,
@@ -97,7 +96,7 @@ export const PATCH = route(async (req, { params }: Ctx) => {
     });
   });
 
-  return NextResponse.json(updated);
+  return ok(updated);
 });
 
 export const DELETE = route(async (_req, { params }: Ctx) => {
@@ -106,5 +105,5 @@ export const DELETE = route(async (_req, { params }: Ctx) => {
   const field = await prisma.customField.findUnique({ where: { id: fieldId } });
   if (!field) throw new ApiError(404, "Custom field not found");
   await prisma.customField.delete({ where: { id: fieldId } });
-  return NextResponse.json({ ok: true });
+  return ok({ ok: true });
 });

@@ -1,0 +1,23 @@
+{{- if .Values.istio.enabled }}
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: {{ include "csg-pm.fullname" . }}
+  labels:
+    {{- include "csg-pm.labels" . | nindent 4 }}
+spec:
+  {{- if .Values.istio.gateway.enabled }}
+  gateways:
+    - {{ .Values.istio.gateway.name }}
+  hosts:
+    {{- toYaml .Values.istio.gateway.hosts | nindent 4 }}
+  {{- else }}
+  hosts:
+    - {{ include "csg-pm.fullname" . }}
+  {{- end }}
+  http:
+    - route:
+        - destination:
+            host: {{ include "csg-pm.fullname" . }}
+            subset: v1
+{{- end }}

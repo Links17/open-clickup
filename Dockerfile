@@ -1,8 +1,8 @@
-# syntax=docker/dockerfile:1
-# Production image for Open ClickUp (Next.js 16 + Prisma 7 + Postgres).
+# Production image for CSG-PM (Next.js 16 + Prisma 7 + Postgres).
 
-FROM node:22-alpine AS base
-RUN corepack enable
+FROM iteam-harbor.seeed.cn/csg-public/node:20-alpine AS base
+ENV COREPACK_ENABLE_AUTO_PIN=0
+RUN npm install -g pnpm@10.18.2
 WORKDIR /app
 
 # --- install dependencies (cached on lockfile) ---

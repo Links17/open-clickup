@@ -1,9 +1,8 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { StatusType } from "@/lib/generated/prisma/client";
 import { requireRole } from "@/lib/permissions";
-import { readJson, route } from "@/lib/api-helpers";
+import { readJson, route, ok } from "@/lib/api-helpers";
 
 type Ctx = { params: Promise<{ listId: string }> };
 
@@ -29,7 +28,7 @@ export const POST = route(async (req, { params }: Ctx) => {
       position: (last?.position ?? 0) + 1,
     },
   });
-  return NextResponse.json(status, { status: 201 });
+  return ok(status);
 });
 
 export const PUT = route(async (req, { params }: Ctx) => {
@@ -40,5 +39,5 @@ export const PUT = route(async (req, { params }: Ctx) => {
     ids.map((id, i) => prisma.status.update({ where: { id }, data: { position: i } })),
   );
   const statuses = await prisma.status.findMany({ where: { listId }, orderBy: { position: "asc" } });
-  return NextResponse.json(statuses);
+  return ok(statuses);
 });

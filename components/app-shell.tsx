@@ -109,7 +109,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             >
               <Menu className="h-5 w-5" />
             </button>
-            <span className="text-[14px] font-semibold">Open ClickUp</span>
+            <span className="text-[14px] font-semibold">CSG-PM</span>
           </div>
           {children}
         </main>

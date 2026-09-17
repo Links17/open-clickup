@@ -1,10 +1,9 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { updateTask } from "@/lib/tasks";
 import { getTaskDetail } from "@/lib/queries";
 import { requireRole } from "@/lib/permissions";
-import { readJson, route, ApiError } from "@/lib/api-helpers";
+import { readJson, route, ApiError, ok } from "@/lib/api-helpers";
 import { publish } from "@/lib/events";
 
 type Ctx = { params: Promise<{ taskId: string }> };
@@ -30,7 +29,7 @@ export const GET = route(async (_req, { params }: Ctx) => {
   const { taskId } = await params;
   const task = await getTaskDetail(taskId);
   if (!task) throw new ApiError(404, "Task not found");
-  return NextResponse.json(task);
+  return ok(task);
 });
 
 export const PATCH = route(async (req, { params }: Ctx) => {
@@ -38,7 +37,7 @@ export const PATCH = route(async (req, { params }: Ctx) => {
   const patch = await readJson(req, patchSchema);
   const { user } = await requireRole("MEMBER");
   const task = await updateTask(taskId, patch, user.id);
-  return NextResponse.json(task);
+  return ok(task);
 });
 
 export const DELETE = route(async (_req, { params }: Ctx) => {
@@ -47,5 +46,5 @@ export const DELETE = route(async (_req, { params }: Ctx) => {
   const task = await prisma.task.findUnique({ where: { id: taskId }, select: { listId: true } });
   await prisma.task.delete({ where: { id: taskId } });
   if (task) publish({ type: "list", listId: task.listId });
-  return NextResponse.json({ ok: true });
+  return ok({ ok: true });
 });

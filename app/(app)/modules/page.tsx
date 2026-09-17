@@ -7,7 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { apiSend } from "@/lib/api";
 import { useWorkspace } from "@/components/workspace-context";
 import { buildModuleTree } from "@/lib/modules";
-import { InlineName } from "@/components/modules/inline-name";
+import { ProductFields } from "@/components/modules/product-fields";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
 import { useT } from "@/lib/i18n";
@@ -51,14 +51,20 @@ export default function ModulesPage() {
 
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {products.map((p) => (
-            <ProductCard key={p.id} id={p.id} name={p.name} layerCount={p.children.length} onChange={refresh} />
+            <ProductCard
+              key={p.id}
+              id={p.id}
+              name={p.name}
+              productCode={p.productCode}
+              layerCount={p.children.length}
+              onChange={refresh}
+            />
           ))}
           {creating && (
             <div className="rounded-xl border border-cu-purple bg-cu-panel p-4">
-              <InlineName
-                placeholder={t("modules.productName")}
-                onSubmit={async (name) => {
-                  await apiSend("/api/modules", "POST", { name });
+              <ProductFields
+                onSubmit={async ({ name, productCode }) => {
+                  await apiSend("/api/modules", "POST", { name, productCode });
                   setCreating(false);
                   refresh();
                 }}
@@ -75,11 +81,13 @@ export default function ModulesPage() {
 function ProductCard({
   id,
   name,
+  productCode,
   layerCount,
   onChange,
 }: {
   id: string;
   name: string;
+  productCode?: string | null;
   layerCount: number;
   onChange: () => void;
 }) {
@@ -91,10 +99,11 @@ function ProductCard({
   if (renaming) {
     return (
       <div className="rounded-xl border border-cu-purple bg-cu-panel p-4">
-        <InlineName
-          initial={name}
+        <ProductFields
+          initialName={name}
+          initialCode={productCode}
           onSubmit={async (next) => {
-            await apiSend(`/api/modules/${id}`, "PATCH", { name: next });
+            await apiSend(`/api/modules/${id}`, "PATCH", next);
             setRenaming(false);
             onChange();
           }}
@@ -111,7 +120,8 @@ function ProductCard({
           <Boxes className="h-4 w-4 text-cu-purple" />
           <span className="truncate text-[15px] font-semibold text-cu-text">{name}</span>
         </div>
-        <p className="mt-1.5 text-[12px] text-cu-text-tertiary">
+        <p className="mt-1 text-[12px] text-cu-text-secondary">{productCode || t("modules.noProductCode")}</p>
+        <p className="mt-1 text-[12px] text-cu-text-tertiary">
           {layerCount === 0 ? t("modules.noLayers") : t("modules.layerCount", { count: layerCount })}
         </p>
       </Link>

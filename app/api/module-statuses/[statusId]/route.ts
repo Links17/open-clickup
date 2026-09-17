@@ -1,8 +1,7 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { StatusType } from "@/lib/generated/prisma/client";
 import { requireRole } from "@/lib/permissions";
-import { readJson, route } from "@/lib/api-helpers";
+import { readJson, route, ok } from "@/lib/api-helpers";
 import { updateModuleStatus, deleteModuleStatus } from "@/lib/module-status-service";
 
 type Ctx = { params: Promise<{ statusId: string }> };
@@ -21,12 +20,12 @@ export const PATCH = route(async (req, { params }: Ctx) => {
     ...body,
     type: body.type as StatusType | undefined,
   });
-  return NextResponse.json(updated);
+  return ok(updated);
 });
 
 export const DELETE = route(async (_req, { params }: Ctx) => {
   const { statusId } = await params;
   const { workspaceId } = await requireRole("MEMBER");
   const result = await deleteModuleStatus(statusId, workspaceId);
-  return NextResponse.json(result);
+  return ok(result);
 });

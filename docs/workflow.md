@@ -1,4 +1,4 @@
-# Working on Open ClickUp — the workflow
+# Working on CSG-PM — the workflow
 
 ## Get it running
 

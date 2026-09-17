@@ -22,7 +22,13 @@ export function ModuleControl({
   const q = query.toLowerCase();
   const rows = flattenModuleTree(tree)
     .map((m) => ({ ...m, path: modulePath(workspace.modules, m.id) }))
-    .filter((m) => !q || m.path.toLowerCase().includes(q) || m.name.toLowerCase().includes(q));
+    .filter(
+      (m) =>
+        !q ||
+        m.path.toLowerCase().includes(q) ||
+        m.name.toLowerCase().includes(q) ||
+        (m.productCode ?? "").toLowerCase().includes(q),
+    );
 
   return (
     <Popover.Root>
@@ -74,7 +80,12 @@ export function ModuleControl({
                 style={{ paddingLeft: 8 + m.depth * 12 }}
               >
                 <span className={cn("min-w-0 flex-1", value?.id === m.id && "font-medium")}>
-                  <span className="block truncate">{m.name}</span>
+                  <span className="block truncate">
+                    {m.name}
+                    {m.productCode ? (
+                      <span className="ml-1 font-normal text-cu-text-tertiary">{m.productCode}</span>
+                    ) : null}
+                  </span>
                   {m.depth > 0 && (
                     <span className="block truncate text-[11px] font-normal text-cu-text-tertiary">{m.path}</span>
                   )}

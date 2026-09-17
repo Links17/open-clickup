@@ -1,7 +1,6 @@
-import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
-import { ApiError, route } from "@/lib/api-helpers";
+import { ApiError, route, ok } from "@/lib/api-helpers";
 import { publish } from "@/lib/events";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -18,5 +17,5 @@ export const DELETE = route(async (_req, { params }: Ctx) => {
 
   await prisma.taskDependency.delete({ where: { id } });
   publish({ type: "list", listId: dep.blocker.listId });
-  return NextResponse.json({ ok: true });
+  return ok({ ok: true });
 });

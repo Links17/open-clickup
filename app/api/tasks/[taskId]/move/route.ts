@@ -1,8 +1,7 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/permissions";
-import { ApiError, readJson, route } from "@/lib/api-helpers";
+import { ApiError, readJson, route, ok } from "@/lib/api-helpers";
 import { publish } from "@/lib/events";
 
 type Ctx = { params: Promise<{ taskId: string }> };
@@ -19,7 +18,7 @@ export const POST = route(async (req, { params }: Ctx) => {
   });
   if (!task) throw new ApiError(404, "Task not found");
   if (task.parentId) throw new ApiError(400, "Move the parent task instead of a subtask");
-  if (task.listId === targetListId) return NextResponse.json({ ok: true, listId: targetListId });
+  if (task.listId === targetListId) return ok({ ok: true, listId: targetListId });
 
   const target = await prisma.list.findUnique({ where: { id: targetListId }, select: { id: true, name: true } });
   if (!target) throw new ApiError(404, "Target list not found");
@@ -52,5 +51,5 @@ export const POST = route(async (req, { params }: Ctx) => {
 
   publish({ type: "list", listId: oldListId });
   publish({ type: "list", listId: targetListId });
-  return NextResponse.json({ ok: true, listId: targetListId });
+  return ok({ ok: true, listId: targetListId });
 });

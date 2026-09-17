@@ -1,9 +1,8 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/permissions";
 import { userSelect } from "@/lib/queries";
-import { ApiError, readJson, route } from "@/lib/api-helpers";
+import { ApiError, readJson, route, ok } from "@/lib/api-helpers";
 import { publish } from "@/lib/events";
 
 type Ctx = { params: Promise<{ commentId: string }> };
@@ -42,7 +41,7 @@ export const PATCH = route(async (req, { params }: Ctx) => {
     include: { user: { select: userSelect }, reactions: true },
   });
   publish({ type: "list", listId: existing.task.listId });
-  return NextResponse.json(comment);
+  return ok(comment);
 });
 
 export const DELETE = route(async (_req, { params }: Ctx) => {
@@ -53,5 +52,5 @@ export const DELETE = route(async (_req, { params }: Ctx) => {
 
   await prisma.comment.delete({ where: { id: commentId } });
   publish({ type: "list", listId: existing.task.listId });
-  return NextResponse.json({ ok: true });
+  return ok({ ok: true });
 });

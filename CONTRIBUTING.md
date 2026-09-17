@@ -1,6 +1,6 @@
-# Contributing to Open ClickUp
+# Contributing to CSG-PM
 
-Thanks for your interest! This is an open-source, educational ClickUp clone — contributions of all sizes are welcome.
+Thanks for your interest. Contributions of all sizes are welcome.
 
 ## Setup
 

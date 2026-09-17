@@ -1,0 +1,18 @@
+{{- if and .Values.istio.enabled .Values.istio.gateway.enabled }}
+apiVersion: networking.istio.io/v1beta1
+kind: Gateway
+metadata:
+  name: {{ .Values.istio.gateway.name }}
+  labels:
+    {{- include "csg-pm.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- toYaml .Values.istio.gateway.selector | nindent 4 }}
+  servers:
+    - hosts:
+        {{- toYaml .Values.istio.gateway.hosts | nindent 8 }}
+      port:
+        name: http
+        number: 80
+        protocol: HTTP
+{{- end }}

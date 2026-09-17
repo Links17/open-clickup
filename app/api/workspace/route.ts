@@ -1,8 +1,7 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/permissions";
-import { readJson, route } from "@/lib/api-helpers";
+import { readJson, route, ok } from "@/lib/api-helpers";
 import { publish } from "@/lib/events";
 
 const patchSchema = z.object({
@@ -17,7 +16,7 @@ export const PATCH = route(async (req) => {
     data: { dailyHourCapMinutes },
   });
   publish({ type: "bootstrap" });
-  return NextResponse.json({
+  return ok({
     id: workspace.id,
     dailyHourCapMinutes: workspace.dailyHourCapMinutes,
   });

@@ -1,8 +1,7 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
-import { readJson, route } from "@/lib/api-helpers";
+import { readJson, route, ok } from "@/lib/api-helpers";
 import { publish } from "@/lib/events";
 
 const schema = z.object({
@@ -22,5 +21,5 @@ export const PATCH = route(async (req) => {
     select: { id: true, name: true, color: true, avatarUrl: true },
   });
   publish({ type: "bootstrap" });
-  return NextResponse.json(updated);
+  return ok(updated);
 });

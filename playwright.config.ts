@@ -15,5 +15,6 @@ export default defineConfig({
     url: "http://localhost:3000/login",
     reuseExistingServer: true,
     timeout: 120_000,
+    env: { ...process.env, FEISHU_MOCK_LOGIN: "1" },
   },
 });

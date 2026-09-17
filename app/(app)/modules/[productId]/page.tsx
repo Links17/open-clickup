@@ -9,7 +9,10 @@ import { useWorkspace } from "@/components/workspace-context";
 import { useModuleStats } from "@/lib/hooks";
 import { buildModuleTree } from "@/lib/modules";
 import { ArchitectureBoard } from "@/components/modules/architecture-board";
+import { ModuleStatusLegend } from "@/components/modules/module-status-legend";
 import { ModuleTaskPanel } from "@/components/modules/module-task-panel";
+import { ProductFields } from "@/components/modules/product-fields";
+import { apiSend } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 
 export default function ProductArchitecturePage() {
@@ -22,6 +25,7 @@ export default function ProductArchitecturePage() {
   const statuses = workspace.moduleStatuses;
   const product = buildModuleTree(workspace.modules).find((p) => p.id === productId);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
   const t = useT();
 
   function refresh() {
@@ -50,13 +54,38 @@ export default function ProductArchitecturePage() {
           >
             <ChevronLeft className="h-4 w-4" /> {t("modules.products")}
           </Link>
-          <button
-            type="button"
-            onClick={() => setSelectedId(product.id)}
-            className="mb-6 block text-left text-2xl font-bold text-cu-text hover:underline"
-          >
-            {product.name}
-          </button>
+          {editing ? (
+            <div className="mb-6 max-w-md">
+              <ProductFields
+                initialName={product.name}
+                initialCode={product.productCode}
+                onSubmit={async (next) => {
+                  await apiSend(`/api/modules/${product.id}`, "PATCH", next);
+                  setEditing(false);
+                  refresh();
+                }}
+                onCancel={() => setEditing(false)}
+              />
+            </div>
+          ) : (
+            <div className="mb-6">
+              <button
+                type="button"
+                onClick={() => setSelectedId(product.id)}
+                className="block text-left text-2xl font-bold text-cu-text hover:underline"
+              >
+                {product.name}
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditing(true)}
+                className="mt-1 text-[13px] text-cu-text-secondary hover:text-cu-text"
+              >
+                {product.productCode || t("modules.noProductCode")}
+              </button>
+            </div>
+          )}
+          <ModuleStatusLegend statuses={statuses} />
           <ArchitectureBoard
             product={product}
             stats={stats}

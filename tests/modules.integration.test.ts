@@ -56,6 +56,17 @@ describe("feature modules", () => {
     expect(patched.module?.name).toBe("Auth");
   });
 
+  it("stores a product code on products only", async () => {
+    const product = await createModule({ workspaceId, name: "Coded", productCode: "  SC-1001  " });
+    expect(product.productCode).toBe("SC-1001");
+    await expect(updateModule(product.id, workspaceId, { productCode: "" })).resolves.toMatchObject({
+      productCode: null,
+    });
+    const layer = await createModule({ workspaceId, name: "Layer", parentId: product.id, productCode: "NOPE" });
+    expect(layer.productCode).toBeNull();
+    await expect(updateModule(layer.id, workspaceId, { productCode: "SC-9" })).rejects.toBeInstanceOf(ApiError);
+  });
+
   it("rejects moving a module under its descendant", async () => {
     const root = await createModule({ workspaceId, name: "Root" });
     const child = await createModule({ workspaceId, name: "Child", parentId: root.id });

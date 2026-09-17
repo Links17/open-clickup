@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 import { ZodType } from "zod";
 
+export type ApiEnvelope<T> = {
+  code: number;
+  msg: string;
+  data: T | null;
+};
+
 /** Throw to short-circuit a route handler with a specific HTTP status. */
 export class ApiError extends Error {
   constructor(
@@ -9,6 +15,16 @@ export class ApiError extends Error {
   ) {
     super(message);
   }
+}
+
+export function ok<T>(data: T): NextResponse {
+  const body: ApiEnvelope<T> = { code: 200, msg: "success", data };
+  return NextResponse.json(body, { status: 200 });
+}
+
+export function fail(code: number, msg: string, init?: { headers?: HeadersInit }): NextResponse {
+  const body: ApiEnvelope<null> = { code, msg, data: null };
+  return NextResponse.json(body, { status: code, headers: init?.headers });
 }
 
 /** Parse + validate a JSON request body against a zod schema. Throws ApiError(400) on failure. */
@@ -32,15 +48,14 @@ export async function readJson<T>(req: Request, schema: ZodType<T>): Promise<T> 
 /** Normalize any thrown value into a JSON error response. */
 export function handleError(e: unknown): NextResponse {
   if (e instanceof ApiError) {
-    return NextResponse.json({ error: e.message }, { status: e.status });
+    return fail(e.status, e.message);
   }
-  // Prisma "record not found" → 404
   const code = (e as { code?: string })?.code;
   if (code === "P2025") {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
+    return fail(404, "Not found");
   }
   console.error("[api]", e);
-  return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+  return fail(500, "Internal server error");
 }
 
 /** Wrap a route handler so thrown errors become consistent JSON responses. */

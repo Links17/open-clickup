@@ -1,8 +1,7 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/permissions";
-import { ApiError, readJson, route } from "@/lib/api-helpers";
+import { ApiError, readJson, route, ok } from "@/lib/api-helpers";
 
 // GET — list templates for the current workspace
 export const GET = route(async () => {
@@ -11,7 +10,7 @@ export const GET = route(async () => {
     where: { workspaceId },
     orderBy: { createdAt: "desc" },
   });
-  return NextResponse.json(templates);
+  return ok(templates);
 });
 
 const schema = z.object({
@@ -45,5 +44,5 @@ export const POST = route(async (req) => {
       checklists,
     },
   });
-  return NextResponse.json(template, { status: 201 });
+  return ok(template);
 });

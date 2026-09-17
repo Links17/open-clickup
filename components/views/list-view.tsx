@@ -39,6 +39,7 @@ import { StatusControl, StatusCircle } from "@/components/menus/status-control";
 import { PriorityControl } from "@/components/menus/priority-control";
 import { AssigneeControl } from "@/components/menus/assignee-control";
 import { DateControl } from "@/components/menus/date-control";
+import { isCompleteType } from "@/lib/status";
 import { EstimateControl } from "@/components/menus/estimate-control";
 import { LoggedTimeControl } from "@/components/menus/logged-time-control";
 import { TagChip } from "@/components/ui/primitives";
@@ -555,7 +556,8 @@ function TaskRow({
         <div className="py-2 text-cu-text-secondary" onClick={(e) => e.stopPropagation()}>
           <DateControl
             value={task.dueDate}
-            done={task.status.type === "DONE"}
+            done={isCompleteType(task.status.type)}
+            delayed={task.delayed}
             onChange={(d) => onUpdate(task.id, { dueDate: d ? d.toISOString() : null })}
             placeholder=""
           />

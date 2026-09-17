@@ -1,6 +1,5 @@
-import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
-import { ApiError, route } from "@/lib/api-helpers";
+import { ApiError, route, ok } from "@/lib/api-helpers";
 import { getUserTimesheet } from "@/lib/timesheet";
 
 function range(req: Request) {
@@ -17,5 +16,5 @@ export const GET = route(async (req) => {
   const user = await requireUser();
   const { from, to } = range(req);
   const sheet = await getUserTimesheet(user.id, from, to);
-  return NextResponse.json(sheet);
+  return ok(sheet);
 });

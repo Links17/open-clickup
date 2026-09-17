@@ -1,0 +1,15 @@
+CSG-PM installed into namespace {{ .Release.Namespace }}.
+
+  helm status {{ .Release.Name }} -n {{ .Release.Namespace }}
+  kubectl -n {{ .Release.Namespace }} get pods,svc,gw,virtualservice
+
+Istio hosts:
+{{- range .Values.istio.gateway.hosts }}
+  - http://{{ . }}
+{{- end }}
+
+Point DNS (or /etc/hosts) at the cluster Istio ingress LoadBalancer.
+Add the Feishu redirect URL:
+{{- range .Values.istio.gateway.hosts }}
+  http://{{ . }}/api/auth/feishu/callback
+{{- end }}

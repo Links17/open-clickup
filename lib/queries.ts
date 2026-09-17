@@ -77,6 +77,7 @@ export async function getWorkspaceTree() {
           folders: {
             orderBy: { position: "asc" },
             include: {
+              status: { select: { id: true, name: true, color: true, type: true } },
               lists: {
                 orderBy: { position: "asc" },
                 include: { _count: { select: { tasks: true } } },
@@ -109,7 +110,7 @@ export async function getListData(listId: string) {
     where: { id: listId },
     include: {
       space: { select: { id: true, name: true, color: true, icon: true } },
-      folder: { select: { id: true, name: true } },
+      folder: { select: { id: true, name: true, startAt: true, targetLaunchAt: true, statusId: true } },
       statuses: { orderBy: { position: "asc" } },
       customFields: {
         orderBy: { position: "asc" },

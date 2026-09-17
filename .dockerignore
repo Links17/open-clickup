@@ -12,6 +12,7 @@ screenshots
 *.png
 .env*
 !.env.example
+charts/**/values-secret.yaml
 public/uploads/*
 !public/uploads/.gitkeep
 npm-debug.log*

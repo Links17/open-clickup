@@ -4,6 +4,8 @@ import { taskInclude } from "@/lib/queries";
 import { publish } from "@/lib/events";
 import { createNotifications } from "@/lib/notifications";
 import { nextOccurrence, type Recurrence } from "@/lib/recurrence";
+import { isCompleteType } from "@/lib/status";
+import { computeDelayed } from "@/lib/overview-stats";
 
 export async function createTask(input: {
   listId: string;
@@ -109,14 +111,29 @@ export async function updateTask(taskId: string, patch: TaskPatch, actorId?: str
   }
 
   // status change → set completedAt + log
-  let becameDone = false;
+  let spawnRecurrence = false;
+  let nextStatusType = existing.status.type;
   if (patch.statusId !== undefined && patch.statusId !== existing.statusId) {
     data.statusId = patch.statusId;
     const newStatus = await prisma.status.findUnique({ where: { id: patch.statusId } });
-    becameDone = newStatus?.type === "DONE";
-    data.completedAt = becameDone ? new Date() : null;
+    if (newStatus) nextStatusType = newStatus.type;
+    const nowComplete = isCompleteType(nextStatusType);
+    const wasComplete = isCompleteType(existing.status.type);
+    spawnRecurrence = nextStatusType === "DONE" && !wasComplete;
+    data.completedAt = nowComplete ? (existing.completedAt ?? new Date()) : null;
     activityLog.push({ type: "status_changed", data: { fromId: existing.statusId, toId: patch.statusId } });
   }
+
+  const nextDue = patch.dueDate !== undefined ? (patch.dueDate ? new Date(patch.dueDate) : null) : existing.dueDate;
+  const nextCompletedAt = isCompleteType(nextStatusType)
+    ? ((data.completedAt as Date | null | undefined) ?? existing.completedAt ?? new Date())
+    : null;
+  data.delayed = computeDelayed({
+    dueDate: nextDue,
+    statusType: nextStatusType,
+    completedAt: nextCompletedAt,
+    previouslyDelayed: existing.delayed,
+  });
 
   // assignees full-set replacement
   let addedAssignees: string[] = [];
@@ -171,7 +188,7 @@ export async function updateTask(taskId: string, patch: TaskPatch, actorId?: str
   }
 
   // completing a recurring task spawns the next occurrence
-  if (becameDone && existing.recurrence) {
+  if (spawnRecurrence && existing.recurrence) {
     await spawnNextOccurrence(existing, actorId);
   }
 

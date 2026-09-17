@@ -1,8 +1,7 @@
-import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getWorkspaceTree } from "@/lib/queries";
 import { getCurrentUser } from "@/lib/auth";
-import { route, ApiError } from "@/lib/api-helpers";
+import { route, ApiError, ok } from "@/lib/api-helpers";
 
 export const GET = route(async () => {
   const user = await getCurrentUser();
@@ -24,5 +23,5 @@ export const GET = route(async () => {
     color: user.color,
     avatarUrl: user.avatarUrl,
   };
-  return NextResponse.json({ currentUser, workspace, favorites: favorites.map((f) => f.listId) });
+  return ok({ currentUser, workspace, favorites: favorites.map((f) => f.listId) });
 });

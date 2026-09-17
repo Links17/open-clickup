@@ -11,6 +11,8 @@ import { apiGet, apiSend } from "@/lib/api";
 import { useToast } from "@/components/ui/toast";
 import { useT } from "@/lib/i18n";
 import type { ListData, TaskWithRelations, UserLite, WorkspaceTree } from "@/lib/queries";
+import type { SpaceOverview } from "@/lib/space-overview";
+import type { HoursOverview } from "@/lib/hours-stats";
 import { formatWorkDate, ownDaySeconds, todayWorkDate, type TimeEntryLite } from "@/lib/time";
 import type { TaskPatch } from "@/lib/tasks";
 import type { ModuleStat } from "@/lib/modules";
@@ -44,9 +46,13 @@ export function useRealtime() {
           qc.invalidateQueries({ queryKey: ["module-stats"] });
           qc.invalidateQueries({ queryKey: ["module-tasks"] });
           qc.invalidateQueries({ queryKey: ["timesheet"] });
+          qc.invalidateQueries({ queryKey: ["space-overview"] });
+          qc.invalidateQueries({ queryKey: ["hours"] });
         } else if (event.type === "bootstrap") {
           qc.invalidateQueries({ queryKey: ["bootstrap"] });
           qc.invalidateQueries({ queryKey: ["module-stats"] });
+          qc.invalidateQueries({ queryKey: ["space-overview"] });
+          qc.invalidateQueries({ queryKey: ["hours"] });
         }
         qc.invalidateQueries({ queryKey: ["notifications"] });
       } catch {
@@ -175,6 +181,32 @@ export function useList(listId: string | undefined) {
   });
 }
 
+export function useSpaceOverview(spaceId: string | undefined, folderId?: string | null) {
+  return useQuery({
+    queryKey: ["space-overview", spaceId, folderId ?? null],
+    queryFn: () =>
+      apiGet<SpaceOverview>(
+        `/api/spaces/${spaceId}/overview${folderId ? `?folder=${encodeURIComponent(folderId)}` : ""}`,
+      ),
+    enabled: !!spaceId,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useUpdateFolder() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: {
+      folderId: string;
+      patch: { name?: string; statusId?: string; startAt?: string | null; targetLaunchAt?: string | null };
+    }) => apiSend(`/api/folders/${v.folderId}`, "PATCH", v.patch),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["bootstrap"] });
+      qc.invalidateQueries({ queryKey: ["space-overview"] });
+    },
+  });
+}
+
 // ----------------------------------------------------------------------------
 // Hierarchy CRUD (spaces / folders / lists) — all refresh the sidebar tree
 // ----------------------------------------------------------------------------
@@ -192,7 +224,7 @@ export function useHierarchy() {
     onSuccess: refresh,
   });
   const createFolder = useMutation({
-    mutationFn: (v: { spaceId: string; name: string }) =>
+    mutationFn: (v: { spaceId: string; name: string; startAt?: string | null; targetLaunchAt?: string | null }) =>
       apiSend<{ id: string }>("/api/folders", "POST", v),
     onSuccess: refresh,
   });
@@ -245,28 +277,31 @@ export function useCreateTag(spaceId: string | undefined) {
 export function useUpdateTask(listId: string | undefined) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ taskId, patch }: { taskId: string; patch: TaskPatch }) =>
+    mutationFn: ({ taskId, patch }: { taskId: string; patch: TaskPatch; listId?: string }) =>
       apiSend<TaskWithRelations>(`/api/tasks/${taskId}`, "PATCH", patch),
-    onMutate: async ({ taskId, patch }) => {
-      if (!listId) return;
-      await qc.cancelQueries({ queryKey: ["list", listId] });
-      const prev = qc.getQueryData<ListData>(["list", listId]);
+    onMutate: async ({ taskId, patch, listId: lid }) => {
+      const id = lid ?? listId;
+      if (!id) return;
+      await qc.cancelQueries({ queryKey: ["list", id] });
+      const prev = qc.getQueryData<ListData>(["list", id]);
       if (prev) {
-        qc.setQueryData<ListData>(["list", listId], {
+        qc.setQueryData<ListData>(["list", id], {
           ...prev,
           tasks: prev.tasks.map((t) =>
             t.id === taskId ? applyOptimistic(t, patch) : t,
           ),
         });
       }
-      return { prev };
+      return { prev, id };
     },
     onError: (_e, _v, ctx) => {
-      if (ctx?.prev && listId) qc.setQueryData(["list", listId], ctx.prev);
+      if (ctx?.prev && ctx.id) qc.setQueryData(["list", ctx.id], ctx.prev);
     },
-    onSettled: () => {
-      if (listId) qc.invalidateQueries({ queryKey: ["list", listId] });
+    onSettled: (_d, _e, v) => {
+      const id = v.listId ?? listId;
+      if (id) qc.invalidateQueries({ queryKey: ["list", id] });
       qc.invalidateQueries({ queryKey: ["my-tasks"] });
+      qc.invalidateQueries({ queryKey: ["space-overview"] });
     },
   });
 }
@@ -396,6 +431,13 @@ export function useWorkspaceTimesheet(from: string, to: string, enabled: boolean
   });
 }
 
+export function useWorkspaceHours() {
+  return useQuery({
+    queryKey: ["hours"],
+    queryFn: () => apiGet<HoursOverview>("/api/workspace/hours"),
+  });
+}
+
 export function useUpdateDailyCap() {
   const qc = useQueryClient();
   return useMutation({
@@ -404,6 +446,20 @@ export function useUpdateDailyCap() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["bootstrap"] });
       qc.invalidateQueries({ queryKey: ["timesheet"] });
+    },
+  });
+}
+
+export function useUpdateMemberRole() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const t = useT();
+  return useMutation({
+    mutationFn: (v: { userId: string; role: "GUEST" | "MEMBER" | "ADMIN" | "OWNER" }) =>
+      apiSend(`/api/workspace/members/${v.userId}`, "PATCH", { role: v.role }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["bootstrap"] }),
+    onError: (e: Error) => {
+      toast.error(e.message === "Cannot remove the last owner" ? t("settings.lastOwner") : e.message);
     },
   });
 }

@@ -1,9 +1,10 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
+import { ok } from "@/lib/api-helpers";
 
 export async function GET(req: NextRequest) {
   const q = req.nextUrl.searchParams.get("q")?.trim() ?? "";
-  if (!q) return NextResponse.json({ tasks: [], lists: [] });
+  if (!q) return ok({ tasks: [], lists: [] });
 
   const [tasks, lists] = await Promise.all([
     prisma.task.findMany({
@@ -30,5 +31,5 @@ export async function GET(req: NextRequest) {
     }),
   ]);
 
-  return NextResponse.json({ tasks, lists });
+  return ok({ tasks, lists });
 }

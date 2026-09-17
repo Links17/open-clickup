@@ -1,8 +1,7 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/permissions";
-import { readJson, route } from "@/lib/api-helpers";
+import { readJson, route, ok } from "@/lib/api-helpers";
 
 type Ctx = { params: Promise<{ viewId: string }> };
 const schema = z.object({
@@ -18,5 +17,5 @@ export const PATCH = route(async (req, { params }: Ctx) => {
   if (body.config !== undefined) data.config = body.config;
   if (body.name !== undefined) data.name = body.name;
   const view = await prisma.view.update({ where: { id: viewId }, data });
-  return NextResponse.json(view);
+  return ok(view);
 });

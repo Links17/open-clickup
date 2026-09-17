@@ -1,0 +1,14 @@
+{{- if .Values.istio.enabled }}
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: {{ include "csg-pm.fullname" . }}
+  labels:
+    {{- include "csg-pm.labels" . | nindent 4 }}
+spec:
+  host: {{ include "csg-pm.fullname" . }}
+  subsets:
+    - name: v1
+      labels:
+        version: v1
+{{- end }}

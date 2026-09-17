@@ -1,10 +1,10 @@
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { ApiError } from "@/lib/api-helpers";
+import { ROLE_RANK, type Role } from "@/lib/roles";
 
-export type Role = "GUEST" | "MEMBER" | "ADMIN" | "OWNER";
-
-const ROLE_RANK: Record<Role, number> = { GUEST: 0, MEMBER: 1, ADMIN: 2, OWNER: 3 };
+export type { Role } from "@/lib/roles";
+export { ROLES, ROLE_RANK } from "@/lib/roles";
 
 /** The current user's membership in their (single) workspace, or null. */
 export async function getMembership(userId: string) {

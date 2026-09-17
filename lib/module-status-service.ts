@@ -105,6 +105,7 @@ export async function deleteModuleStatus(statusId: string, workspaceId: string) 
   }
   const fallback = siblings[0];
   await prisma.featureModule.updateMany({ where: { statusId }, data: { statusId: fallback.id } });
+  await prisma.folder.updateMany({ where: { statusId }, data: { statusId: fallback.id } });
   await prisma.workspaceModuleStatus.delete({ where: { id: statusId } });
   publish({ type: "bootstrap" });
   return { ok: true, movedTo: fallback.id };

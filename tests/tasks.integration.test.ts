@@ -69,6 +69,20 @@ describe("updateTask status change", () => {
     const reopened = await updateTask(task.id, { statusId: status.ACTIVE }, userId);
     expect(reopened.completedAt).toBeNull();
   });
+
+  it("sets completedAt for CLOSED and keeps delayed after completing late", async () => {
+    const task = await createTask({ listId, name: "Late closed", createdById: userId });
+    const due = new Date();
+    due.setDate(due.getDate() - 3);
+    await updateTask(task.id, { dueDate: due.toISOString() }, userId);
+    const done = await updateTask(task.id, { statusId: status.DONE }, userId);
+    expect(done.delayed).toBe(true);
+    expect(done.completedAt).not.toBeNull();
+    const firstCompletedAt = done.completedAt!.toISOString();
+    const closed = await updateTask(task.id, { statusId: status.CLOSED }, userId);
+    expect(closed.delayed).toBe(true);
+    expect(closed.completedAt?.toISOString()).toBe(firstCompletedAt);
+  });
 });
 
 describe("recurring tasks", () => {

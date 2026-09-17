@@ -31,6 +31,7 @@ import { StatusControl, StatusCircle } from "@/components/menus/status-control";
 import { PriorityControl } from "@/components/menus/priority-control";
 import { AssigneeControl } from "@/components/menus/assignee-control";
 import { DateControl } from "@/components/menus/date-control";
+import { isCompleteType } from "@/lib/status";
 import { EstimateControl } from "@/components/menus/estimate-control";
 import { RecurrenceControl } from "@/components/menus/recurrence-control";
 import { CustomFieldControl } from "@/components/views/custom-field-control";
@@ -388,7 +389,8 @@ function TaskPane({
             <DetailRow icon={<CalendarIcon className="h-4 w-4" />} label={t("task.dueDate")}>
               <DateControl
                 value={task.dueDate}
-                done={task.status.type === "DONE"}
+                done={isCompleteType(task.status.type)}
+                delayed={task.delayed}
                 onChange={(d) => update.mutate({ dueDate: d ? d.toISOString() : null })}
               />
             </DetailRow>

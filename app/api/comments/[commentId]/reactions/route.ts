@@ -1,8 +1,7 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
-import { ApiError, readJson, route } from "@/lib/api-helpers";
+import { ApiError, readJson, route, ok } from "@/lib/api-helpers";
 import { publish } from "@/lib/events";
 
 type Ctx = { params: Promise<{ commentId: string }> };
@@ -32,5 +31,5 @@ export const POST = route(async (req, { params }: Ctx) => {
   }
 
   publish({ type: "list", listId: comment.task.listId });
-  return NextResponse.json({ ok: true, reacted: !existing });
+  return ok({ ok: true, reacted: !existing });
 });

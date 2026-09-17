@@ -5,6 +5,7 @@ describe("i18n", () => {
   it("defaults to Chinese", () => {
     expect(DEFAULT_LOCALE).toBe("zh");
     expect(translate(zh, "nav.home")).toBe("首页");
+    expect(translate(zh, "nav.hours")).toBe("工时");
   });
 
   it("interpolates vars and falls back to the key", () => {

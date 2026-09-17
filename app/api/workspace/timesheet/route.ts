@@ -1,6 +1,5 @@
-import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/permissions";
-import { ApiError, route } from "@/lib/api-helpers";
+import { ApiError, route, ok } from "@/lib/api-helpers";
 import { getWorkspaceTimesheet } from "@/lib/timesheet";
 
 export const GET = route(async (req) => {
@@ -12,5 +11,5 @@ export const GET = route(async (req) => {
     throw new ApiError(400, "from and to (YYYY-MM-DD) are required");
   }
   const sheet = await getWorkspaceTimesheet(workspaceId, from, to);
-  return NextResponse.json(sheet);
+  return ok(sheet);
 });

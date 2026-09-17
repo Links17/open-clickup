@@ -25,6 +25,7 @@ export function DateControl({
   value,
   onChange,
   done,
+  delayed,
   placeholder,
   align = "start",
   children,
@@ -32,6 +33,7 @@ export function DateControl({
   value: Date | string | null;
   onChange: (date: Date | null) => void;
   done?: boolean;
+  delayed?: boolean;
   placeholder?: string;
   align?: "start" | "center" | "end";
   children?: React.ReactNode;
@@ -60,7 +62,7 @@ export function DateControl({
         >
           {children ??
             (current ? (
-              <DueDate date={current} done={done} />
+              <DueDate date={current} done={done} delayed={delayed} />
             ) : (
               <span className="flex items-center gap-1 text-[13px] text-cu-text-tertiary hover:text-cu-text-secondary">
                 <CalendarIcon className="h-3.5 w-3.5" /> {emptyLabel}

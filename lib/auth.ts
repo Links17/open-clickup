@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import type { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { ApiError } from "@/lib/api-helpers";
 
@@ -11,17 +12,24 @@ const SESSION_DAYS = 30;
 // Sessions (server-side, revocable, httpOnly cookie holds the session id)
 // ----------------------------------------------------------------------------
 
-export async function createSession(userId: string) {
+const sessionCookieAttrs = (expiresAt: Date) => ({
+  httpOnly: true,
+  sameSite: "lax" as const,
+  secure: process.env.NODE_ENV === "production",
+  path: "/",
+  expires: expiresAt,
+});
+
+export async function createSession(userId: string, res?: NextResponse) {
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 86400 * 1000);
   const session = await prisma.session.create({ data: { userId, expiresAt } });
-  const store = await cookies();
-  store.set(SESSION_COOKIE, session.id, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    expires: expiresAt,
-  });
+  const attrs = sessionCookieAttrs(expiresAt);
+  if (res) {
+    res.cookies.set(SESSION_COOKIE, session.id, attrs);
+  } else {
+    const store = await cookies();
+    store.set(SESSION_COOKIE, session.id, attrs);
+  }
   return session;
 }
 

@@ -1,0 +1,6 @@
+apiVersion: v2
+name: csg-pm
+description: CSG-PM (Next.js) Helm chart for Istio ingress.
+type: application
+version: 0.1.0
+appVersion: "1.0.0"

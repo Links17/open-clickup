@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useParams, usePathname, useRouter } from "next/navigation";
+import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
   ChevronRight,
@@ -11,6 +11,7 @@ import {
   Search,
   House,
   Boxes,
+  Clock,
   Ellipsis,
   Folder as FolderIcon,
   FolderOpen,
@@ -23,11 +24,12 @@ import {
   LogOut,
   Star,
 } from "lucide-react";
+import { format } from "date-fns";
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
 import { apiSend } from "@/lib/api";
 import { useWorkspace } from "@/components/workspace-context";
-import { useHierarchy } from "@/lib/hooks";
+import { useHierarchy, useUpdateFolder } from "@/lib/hooks";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { InboxButton } from "@/components/sidebar/inbox";
 import { ProfileDialog } from "@/components/profile-dialog";
@@ -35,6 +37,7 @@ import { SettingsDialog } from "@/components/settings-dialog";
 import type { SpaceNode, FolderNode, ListNode } from "@/lib/queries";
 import { Avatar } from "@/components/ui/avatar";
 import { useT } from "@/lib/i18n";
+import { StatusControl } from "@/components/menus/status-control";
 
 export function Sidebar({ onCollapse }: { onCollapse?: () => void }) {
   const { workspace, favorites } = useWorkspace();
@@ -98,6 +101,12 @@ export function Sidebar({ onCollapse }: { onCollapse?: () => void }) {
           label={t("nav.modules")}
           active={pathname === "/modules" || pathname.startsWith("/modules/")}
           onClick={() => router.push("/modules")}
+        />
+        <NavItem
+          icon={<Clock className="h-4 w-4" />}
+          label={t("nav.hours")}
+          active={pathname === "/hours" || pathname.startsWith("/hours/")}
+          onClick={() => router.push("/hours")}
         />
       </nav>
 
@@ -267,12 +276,15 @@ function UserSwitcher({ onEditProfile }: { onEditProfile: () => void }) {
 
 function SpaceItem({ space }: { space: SpaceNode }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const { createList, createFolder, rename, remove } = useHierarchy();
   const t = useT();
   const [open, setOpen] = useState(true);
   const [creating, setCreating] = useState<"list" | "folder" | null>(null);
   const [renaming, setRenaming] = useState(false);
   const hasChildren = space.folders.length > 0 || space.lists.length > 0;
+  const spaceActive = pathname === `/s/${space.id}` && !searchParams.get("folder");
 
   if (renaming) {
     return (
@@ -306,6 +318,8 @@ function SpaceItem({ space }: { space: SpaceNode }) {
           </span>
         }
         label={space.name}
+        href={`/s/${space.id}`}
+        active={spaceActive}
         bold
         onRename={() => setRenaming(true)}
         onDelete={() => remove.mutate({ kind: "spaces", id: space.id, name: space.name })}
@@ -338,12 +352,9 @@ function SpaceItem({ space }: { space: SpaceNode }) {
             />
           )}
           {creating === "folder" && (
-            <InlineInput
-              depth={1}
-              placeholder={t("nav.folderName")}
-              leading={<FolderIcon className="h-4 w-4 text-cu-text-secondary" />}
-              onSubmit={(name) => {
-                createFolder.mutate({ spaceId: space.id, name });
+            <FolderCreateRow
+              onSubmit={(name, startAt, targetLaunchAt) => {
+                createFolder.mutate({ spaceId: space.id, name, startAt, targetLaunchAt });
                 setCreating(null);
               }}
               onCancel={() => setCreating(null)}
@@ -357,11 +368,27 @@ function SpaceItem({ space }: { space: SpaceNode }) {
 
 function FolderItem({ folder }: { folder: FolderNode }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const { workspace } = useWorkspace();
   const { createList, rename, remove } = useHierarchy();
+  const updateFolder = useUpdateFolder();
   const t = useT();
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const active = pathname === `/s/${folder.spaceId}` && searchParams.get("folder") === folder.id;
+  const status = folder.status ?? workspace.moduleStatuses.find((s) => s.id === folder.statusId);
+  const start = folder.startAt ? new Date(folder.startAt) : null;
+  const launch = folder.targetLaunchAt ? new Date(folder.targetLaunchAt) : null;
+  const range =
+    start && launch
+      ? `${format(start, "M/d")}–${format(launch, "M/d")}`
+      : launch
+        ? format(launch, "M/d")
+        : start
+          ? format(start, "M/d")
+          : null;
 
   if (renaming) {
     return (
@@ -385,8 +412,27 @@ function FolderItem({ folder }: { folder: FolderNode }) {
         open={open}
         onToggle={() => setOpen((o) => !o)}
         hasChildren={folder.lists.length > 0}
-        leading={open ? <FolderOpen className="h-4 w-4 text-cu-text-secondary" /> : <FolderIcon className="h-4 w-4 text-cu-text-secondary" />}
+        leading={
+          status ? (
+            <StatusControl
+              current={status}
+              statuses={workspace.moduleStatuses}
+              onChange={(statusId) => updateFolder.mutate({ folderId: folder.id, patch: { statusId } })}
+            />
+          ) : open ? (
+            <FolderOpen className="h-4 w-4 text-cu-text-secondary" />
+          ) : (
+            <FolderIcon className="h-4 w-4 text-cu-text-secondary" />
+          )
+        }
         label={folder.name}
+        href={`/s/${folder.spaceId}?folder=${folder.id}`}
+        active={active}
+        meta={
+          range ? (
+            <span className="shrink-0 text-[11px] text-cu-text-tertiary">{range}</span>
+          ) : null
+        }
         onRename={() => setRenaming(true)}
         onDelete={() => remove.mutate({ kind: "folders", id: folder.id, name: folder.name })}
         onAdd={() => { setOpen(true); setCreating(true); }}
@@ -473,6 +519,9 @@ function Row({
   hasChildren,
   leading,
   label,
+  href,
+  active,
+  meta,
   bold,
   onRename,
   onDelete,
@@ -485,6 +534,9 @@ function Row({
   hasChildren: boolean;
   leading: React.ReactNode;
   label: string;
+  href?: string;
+  active?: boolean;
+  meta?: React.ReactNode;
   bold?: boolean;
   onRename?: () => void;
   onDelete?: () => void;
@@ -492,18 +544,32 @@ function Row({
   addMenu?: React.ReactNode;
 }) {
   const t = useT();
+  const labelClass = cn(
+    "flex min-w-0 flex-1 items-center gap-1.5",
+    bold && "font-semibold",
+  );
   return (
     <div
-      className="group flex w-full items-center gap-1.5 rounded-md py-1.5 pr-2 text-[13px] text-cu-text hover:bg-cu-hover-strong"
+      className={cn(
+        "group flex w-full items-center gap-1.5 rounded-md py-1.5 pr-2 text-[13px]",
+        active ? "bg-cu-sidebar-active font-medium text-cu-purple-dark" : "text-cu-text hover:bg-cu-hover-strong",
+      )}
       style={{ paddingLeft: depth * 14 + 4 }}
     >
-      <button onClick={onToggle} className="flex h-4 w-4 items-center justify-center text-cu-text-tertiary">
+      <button type="button" onClick={onToggle} className="flex h-4 w-4 items-center justify-center text-cu-text-tertiary">
         {hasChildren ? (open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />) : null}
       </button>
-      <button onClick={onToggle} onDoubleClick={onRename} className="flex min-w-0 flex-1 items-center gap-1.5">
-        {leading}
-        <span className={cn("truncate", bold && "font-semibold")}>{label}</span>
-      </button>
+      <span className="flex shrink-0 items-center">{leading}</span>
+      {href ? (
+        <Link href={href} onDoubleClick={(e) => { e.preventDefault(); onRename?.(); }} className={labelClass}>
+          <span className="truncate">{label}</span>
+        </Link>
+      ) : (
+        <button type="button" onClick={onToggle} onDoubleClick={onRename} className={labelClass}>
+          <span className={cn("truncate", bold && "font-semibold")}>{label}</span>
+        </button>
+      )}
+      {meta}
       {(onRename || onDelete) && <RowMenu onRename={onRename} onDelete={onDelete} />}
       {addMenu ? (
         <DropdownMenu.Root modal={false}>
@@ -587,6 +653,73 @@ function MenuItem({
       {icon}
       {label}
     </DropdownMenu.Item>
+  );
+}
+
+function FolderCreateRow({
+  onSubmit,
+  onCancel,
+}: {
+  onSubmit: (name: string, startAt: string | null, targetLaunchAt: string | null) => void;
+  onCancel: () => void;
+}) {
+  const t = useT();
+  const [name, setName] = useState("");
+  const [start, setStart] = useState("");
+  const [launch, setLaunch] = useState("");
+
+  function commit() {
+    if (!name.trim()) {
+      onCancel();
+      return;
+    }
+    onSubmit(name.trim(), start || null, launch || null);
+  }
+
+  return (
+    <div
+      className="flex flex-wrap items-center gap-1.5 rounded-md py-1 pr-2"
+      style={{ paddingLeft: 36 }}
+      onBlur={(e) => {
+        if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+        commit();
+      }}
+    >
+      <FolderIcon className="h-4 w-4 shrink-0 text-cu-text-secondary" />
+      <input
+        autoFocus
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") commit();
+          if (e.key === "Escape") onCancel();
+        }}
+        placeholder={t("nav.folderName")}
+        className="min-w-0 flex-1 rounded border border-cu-purple bg-cu-panel px-1.5 py-0.5 text-[13px] outline-none"
+      />
+      <input
+        type="date"
+        value={start}
+        onChange={(e) => setStart(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") commit();
+          if (e.key === "Escape") onCancel();
+        }}
+        title={t("nav.folderStart")}
+        className="w-[118px] rounded border border-cu-border bg-cu-panel px-1 py-0.5 text-[11px] text-cu-text-secondary outline-none"
+      />
+      <input
+        type="date"
+        value={launch}
+        onChange={(e) => setLaunch(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") commit();
+          if (e.key === "Escape") onCancel();
+        }}
+        title={t("nav.folderLaunch")}
+        className="w-[118px] rounded border border-cu-border bg-cu-panel px-1 py-0.5 text-[11px] text-cu-text-secondary outline-none"
+      />
+    </div>
   );
 }
 
