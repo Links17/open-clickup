@@ -67,6 +67,35 @@ describe("feature modules", () => {
     await expect(updateModule(layer.id, workspaceId, { productCode: "SC-9" })).rejects.toBeInstanceOf(ApiError);
   });
 
+  it("stores S/A/B/C grade on products only", async () => {
+    const named = await createModule({ workspaceId, name: "机械臂训练平台" });
+    expect(named.grade).toBe("S");
+    const product = await createModule({ workspaceId, name: "Graded", grade: "A" });
+    expect(product.grade).toBe("A");
+    await expect(updateModule(product.id, workspaceId, { grade: "B" })).resolves.toMatchObject({ grade: "B" });
+    const layer = await createModule({ workspaceId, name: "Layer G", parentId: product.id, grade: "S" });
+    expect(layer.grade).toBe("C");
+    await expect(updateModule(layer.id, workspaceId, { grade: "S" })).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it("stores Planning/Active/Maintenance/Stalled lifecycle on products only", async () => {
+    const named = await createModule({ workspaceId, name: "Lifecycle New" });
+    expect(named.lifecycle).toBe("PLANNING");
+    const product = await createModule({ workspaceId, name: "Lifecycle Live", lifecycle: "ACTIVE" });
+    expect(product.lifecycle).toBe("ACTIVE");
+    await expect(updateModule(product.id, workspaceId, { lifecycle: "MAINTENANCE" })).resolves.toMatchObject({
+      lifecycle: "MAINTENANCE",
+    });
+    const layer = await createModule({
+      workspaceId,
+      name: "Layer L",
+      parentId: product.id,
+      lifecycle: "STALLED",
+    });
+    expect(layer.lifecycle).toBe("ACTIVE");
+    await expect(updateModule(layer.id, workspaceId, { lifecycle: "STALLED" })).rejects.toBeInstanceOf(ApiError);
+  });
+
   it("rejects moving a module under its descendant", async () => {
     const root = await createModule({ workspaceId, name: "Root" });
     const child = await createModule({ workspaceId, name: "Child", parentId: root.id });

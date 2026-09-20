@@ -45,6 +45,7 @@ next-env.d.ts
 /lib/generated/prisma
 
 # local dev artifacts
+/tmp/
 /app-*.png
 /clickup-*.png
 .playwright-mcp/

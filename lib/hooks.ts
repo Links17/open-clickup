@@ -13,6 +13,7 @@ import { useT } from "@/lib/i18n";
 import type { ListData, TaskWithRelations, UserLite, WorkspaceTree } from "@/lib/queries";
 import type { SpaceOverview } from "@/lib/space-overview";
 import type { HoursOverview } from "@/lib/hours-stats";
+import type { ListKind } from "@/lib/list-kind";
 import { formatWorkDate, ownDaySeconds, todayWorkDate, type TimeEntryLite } from "@/lib/time";
 import type { TaskPatch } from "@/lib/tasks";
 import type { ModuleStat } from "@/lib/modules";
@@ -38,23 +39,36 @@ export function useRealtime() {
     const es = new EventSource("/api/stream");
     es.onmessage = (e) => {
       try {
-        const event = JSON.parse(e.data) as { type: string; listId?: string };
+        const event = JSON.parse(e.data) as {
+          type: string;
+          listId?: string;
+          taskId?: string;
+          actorId?: string;
+          effort?: boolean;
+        };
+        const userId = qc.getQueryData<Bootstrap>(["bootstrap"])?.currentUser.id;
         if (event.type === "list" && event.listId) {
-          qc.invalidateQueries({ queryKey: ["list", event.listId] });
-          qc.invalidateQueries({ queryKey: ["task"] });
+          const ownWrite = Boolean(event.actorId && userId && event.actorId === userId);
+          if (!ownWrite) {
+            qc.invalidateQueries({ queryKey: ["list", event.listId] });
+            if (event.taskId) qc.invalidateQueries({ queryKey: ["task", event.taskId] });
+          }
           qc.invalidateQueries({ queryKey: ["my-tasks"] });
-          qc.invalidateQueries({ queryKey: ["module-stats"] });
-          qc.invalidateQueries({ queryKey: ["module-tasks"] });
-          qc.invalidateQueries({ queryKey: ["timesheet"] });
-          qc.invalidateQueries({ queryKey: ["space-overview"] });
-          qc.invalidateQueries({ queryKey: ["hours"] });
+          if (event.effort) {
+            qc.invalidateQueries({ queryKey: ["module-stats"] });
+            qc.invalidateQueries({ queryKey: ["module-tasks"] });
+            qc.invalidateQueries({ queryKey: ["space-overview"] });
+            qc.invalidateQueries({ queryKey: ["hours"] });
+          }
         } else if (event.type === "bootstrap") {
           qc.invalidateQueries({ queryKey: ["bootstrap"] });
           qc.invalidateQueries({ queryKey: ["module-stats"] });
           qc.invalidateQueries({ queryKey: ["space-overview"] });
           qc.invalidateQueries({ queryKey: ["hours"] });
         }
-        qc.invalidateQueries({ queryKey: ["notifications"] });
+        if (event.type === "bootstrap" || (event.type === "list" && event.effort)) {
+          qc.invalidateQueries({ queryKey: ["notifications"] });
+        }
       } catch {
         /* ignore malformed event */
       }
@@ -190,6 +204,7 @@ export function useSpaceOverview(spaceId: string | undefined, folderId?: string 
       ),
     enabled: !!spaceId,
     placeholderData: keepPreviousData,
+    staleTime: 10_000,
   });
 }
 
@@ -229,7 +244,7 @@ export function useHierarchy() {
     onSuccess: refresh,
   });
   const createList = useMutation({
-    mutationFn: (v: { spaceId: string; folderId?: string | null; name: string }) =>
+    mutationFn: (v: { spaceId: string; folderId?: string | null; name: string; kind?: ListKind }) =>
       apiSend<ListLite>("/api/lists", "POST", v),
     onSuccess: refresh,
   });
@@ -297,11 +312,40 @@ export function useUpdateTask(listId: string | undefined) {
     onError: (_e, _v, ctx) => {
       if (ctx?.prev && ctx.id) qc.setQueryData(["list", ctx.id], ctx.prev);
     },
-    onSettled: (_d, _e, v) => {
+    onSuccess: (data, v) => {
       const id = v.listId ?? listId;
-      if (id) qc.invalidateQueries({ queryKey: ["list", id] });
+      if (!id) return;
+      qc.setQueryData<ListData>(["list", id], (prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          tasks: prev.tasks.map((t) =>
+            t.id === v.taskId
+              ? {
+                  ...t,
+                  ...data,
+                  timeEntries: t.timeEntries,
+                  loggedTotal: t.loggedTotal,
+                  loggedByUser: t.loggedByUser,
+                  subtasks: t.subtasks,
+                }
+              : t,
+          ),
+        };
+      });
+    },
+    onSettled: (_d, _e, v) => {
       qc.invalidateQueries({ queryKey: ["my-tasks"] });
-      qc.invalidateQueries({ queryKey: ["space-overview"] });
+      if (
+        v.patch.statusId !== undefined ||
+        v.patch.startDate !== undefined ||
+        v.patch.dueDate !== undefined ||
+        v.patch.assigneeIds !== undefined ||
+        v.patch.timeEstimate !== undefined ||
+        v.patch.moduleId !== undefined
+      ) {
+        qc.invalidateQueries({ queryKey: ["space-overview"] });
+      }
     },
   });
 }
@@ -431,10 +475,23 @@ export function useWorkspaceTimesheet(from: string, to: string, enabled: boolean
   });
 }
 
-export function useWorkspaceHours() {
+export type ProductTimesheet = {
+  products: { productId: string; name: string; days: Record<string, number> }[];
+};
+
+export function useProductTimesheet(from: string, to: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["timesheet", "products", from, to],
+    queryFn: () => apiGet<ProductTimesheet>(`/api/workspace/timesheet/products?from=${from}&to=${to}`),
+    enabled,
+  });
+}
+
+export function useWorkspaceHours(enabled = true) {
   return useQuery({
     queryKey: ["hours"],
     queryFn: () => apiGet<HoursOverview>("/api/workspace/hours"),
+    enabled,
   });
 }
 
@@ -576,6 +633,7 @@ function applyOptimistic(task: TaskWithRelations, patch: TaskPatch): TaskWithRel
     position: patch.position ?? task.position,
     startDate: patch.startDate !== undefined ? (patch.startDate ? new Date(patch.startDate) : null) : task.startDate,
     dueDate: patch.dueDate !== undefined ? (patch.dueDate ? new Date(patch.dueDate) : null) : task.dueDate,
+    completedAt: patch.completedAt !== undefined ? (patch.completedAt ? new Date(patch.completedAt) : null) : task.completedAt,
     timeEstimate: patch.timeEstimate !== undefined ? patch.timeEstimate : task.timeEstimate,
     moduleId: patch.moduleId !== undefined ? patch.moduleId : task.moduleId,
   };

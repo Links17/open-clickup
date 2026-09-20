@@ -133,4 +133,29 @@ describe("timesheet queries", () => {
     expect(me?.days["2026-09-16"]).toBe(7200);
     expect(them?.days["2026-09-16"]).toBe(1800);
   });
+
+  it("ignores hours logged on planning lists", async () => {
+    const space = await prisma.space.findFirstOrThrow({ where: { workspaceId } });
+    const planning = await prisma.list.create({
+      data: { spaceId: space.id, name: "产品规划", kind: "PLANNING" },
+    });
+    const st = await prisma.status.create({
+      data: { listId: planning.id, name: "规划中", type: "NOT_STARTED", position: 0 },
+    });
+    const task = await prisma.task.create({
+      data: { listId: planning.id, statusId: st.id, name: "PRD", position: 1 },
+    });
+    await prisma.timeEntry.create({
+      data: {
+        taskId: task.id,
+        userId,
+        workDate: parseWorkDate("2026-09-12"),
+        duration: 3600,
+        startedAt: new Date("2026-09-12T01:00:00Z"),
+        endedAt: new Date("2026-09-12T02:00:00Z"),
+      },
+    });
+    const sheet = await getUserTimesheet(userId, "2026-09-12", "2026-09-12");
+    expect(sheet.days.find((d) => d.date === "2026-09-12")).toBeUndefined();
+  });
 });

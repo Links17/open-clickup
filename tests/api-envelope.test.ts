@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { fail, ok } from "@/lib/api-helpers";
+import { gunzipSync } from "node:zlib";
+import { fail, gzipJsonResponse, ok, route } from "@/lib/api-helpers";
 import { readEnvelope } from "@/lib/api";
 
 describe("API envelope", () => {
@@ -22,3 +23,37 @@ describe("API envelope", () => {
     await expect(readEnvelope(bad)).rejects.toThrow("Nope");
   });
 });
+
+describe("gzipJsonResponse", () => {
+  it("leaves small JSON uncompressed", async () => {
+    const req = new Request("http://local/api", { headers: { "accept-encoding": "gzip" } });
+    const res = await gzipJsonResponse(req, ok({ a: 1 }));
+    expect(res.headers.get("content-encoding")).toBeNull();
+    expect(await res.json()).toEqual({ code: 200, msg: "success", data: { a: 1 } });
+  });
+
+  it("gzips large JSON when the client accepts gzip", async () => {
+    const data = { text: "x".repeat(2000) };
+    const req = new Request("http://local/api", { headers: { "accept-encoding": "gzip, deflate" } });
+    const res = await gzipJsonResponse(req, ok(data));
+    expect(res.headers.get("content-encoding")).toBe("gzip");
+    const raw = gunzipSync(Buffer.from(await res.arrayBuffer()));
+    expect(JSON.parse(raw.toString("utf8"))).toEqual({ code: 200, msg: "success", data });
+  });
+
+  it("skips gzip when Accept-Encoding has no gzip", async () => {
+    const req = new Request("http://local/api");
+    const res = await gzipJsonResponse(req, ok({ text: "x".repeat(2000) }));
+    expect(res.headers.get("content-encoding")).toBeNull();
+    expect((await res.json()).data.text).toHaveLength(2000);
+  });
+});
+
+describe("route gzip", () => {
+  it("compresses large handler responses", async () => {
+    const handler = route(async () => ok({ text: "y".repeat(2000) }));
+    const res = await handler(new Request("http://local/api", { headers: { "accept-encoding": "gzip" } }), {});
+    expect(res.headers.get("content-encoding")).toBe("gzip");
+  });
+});
+

@@ -2,15 +2,17 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Boxes, Check, ChevronDown, Clock, Search, SlidersHorizontal, Users, X } from "lucide-react";
+import { Boxes, Check, ChevronDown, Clock, Search, SlidersHorizontal, Table2, Users, X } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { format } from "date-fns";
 import { useWorkspaceHours } from "@/lib/hooks";
-import { TeamWeekTimesheet } from "@/components/timesheet/week-strip";
+import { ProductTimesheet, TeamWeekTimesheet } from "@/components/timesheet/week-strip";
 import { Avatar } from "@/components/ui/avatar";
 import { StatusCircle } from "@/components/menus/status-control";
 import { formatDuration } from "@/lib/time";
 import { useI18n, useT } from "@/lib/i18n";
+import { useWorkspace } from "@/components/workspace-context";
+import { isHoursLead } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import type { StatusType } from "@/lib/enums";
 import {
@@ -105,19 +107,62 @@ function FilterItem({
 
 export default function HoursPage() {
   const t = useT();
+  const { currentUser, workspace } = useWorkspace();
+  const [tab, setTab] = useState<"analysis" | "team" | "product">("analysis");
   const { data, isLoading, isError } = useWorkspaceHours();
+  const role = workspace.members.find((m) => m.user.id === currentUser.id)?.role;
+  const isLead = isHoursLead(role);
 
   return (
     <div className="flex-1 overflow-y-auto">
-      <div className="mx-auto max-w-5xl px-6 py-8">
-        <div className="mb-6">
+      <div className={cn("mx-auto px-6 py-8", tab === "analysis" ? "max-w-5xl" : "max-w-6xl")}>
+        <div className="mb-4">
           <h1 className="text-2xl font-bold text-cu-text">{t("hours.title")}</h1>
           <p className="mt-1 text-[13px] text-cu-text-secondary">{t("hours.hint")}</p>
         </div>
 
-        {isLoading && <p className="text-[13px] text-cu-text-tertiary">{t("common.loading")}</p>}
-        {isError && <p className="text-[13px] text-cu-urgent">{t("hours.loadFailed")}</p>}
-        {data && <HoursBody data={data} />}
+        <div className="mb-6 flex items-center gap-0.5 border-b border-cu-border">
+          {(
+            [
+              ["analysis", t("hours.tabAnalysis"), <Clock key="a" className="h-4 w-4" />],
+              ["team", t("hours.tabTeam"), <Table2 key="t" className="h-4 w-4" />],
+              ["product", t("hours.tabProduct"), <Boxes key="p" className="h-4 w-4" />],
+            ] as const
+          ).map(([id, label, icon]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setTab(id)}
+              className={cn(
+                "flex items-center gap-1.5 border-b-2 px-3 py-2 text-[13px] transition-colors",
+                tab === id
+                  ? "border-cu-purple font-medium text-cu-text"
+                  : "border-transparent text-cu-text-secondary hover:text-cu-text",
+              )}
+            >
+              {icon}
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {tab === "analysis" ? (
+          <>
+            {isLoading && <p className="text-[13px] text-cu-text-tertiary">{t("common.loading")}</p>}
+            {isError && <p className="text-[13px] text-cu-urgent">{t("hours.loadFailed")}</p>}
+            {data && <HoursBody data={data} />}
+          </>
+        ) : tab === "team" ? (
+          isLead ? (
+            <TeamWeekTimesheet showPeriodSwitch />
+          ) : (
+            <p className="text-[13px] text-cu-text-tertiary">{t("hours.teamLeadOnly")}</p>
+          )
+        ) : isLead ? (
+          <ProductTimesheet />
+        ) : (
+          <p className="text-[13px] text-cu-text-tertiary">{t("hours.productLeadOnly")}</p>
+        )}
       </div>
     </div>
   );
@@ -290,7 +335,6 @@ function HoursBody({ data }: { data: HoursOverview }) {
       />
       <DelayTable delays={view.delays} />
       <ProductTable products={view.products} />
-      <TeamWeekTimesheet />
     </div>
   );
 }
@@ -418,6 +462,12 @@ function PersonTable({
                 <span className="hidden text-[11px] text-cu-text-tertiary sm:inline">
                   {p.openCount} {t("hours.openCount")} · {p.productCount} {t("hours.products")}
                 </span>
+                <span className="hidden text-[12px] tabular-nums text-cu-text-secondary sm:inline">
+                  {t("hours.weekLogged")} {formatDuration(p.weekLoggedSeconds)}
+                </span>
+                <span className="text-[12px] tabular-nums text-cu-text">
+                  {t("hours.logged")} {formatDuration(p.loggedSeconds)}
+                </span>
                 <span className="text-[12px] tabular-nums text-cu-text">
                   {formatDuration(p.dueSoonEstimateMinutes * 60)}
                 </span>
@@ -442,6 +492,9 @@ function PersonTable({
                     </span>
                     <span>
                       {t("hours.weekLogged")}: {formatDuration(p.weekLoggedSeconds)}
+                    </span>
+                    <span>
+                      {t("hours.logged")}: {formatDuration(p.loggedSeconds)}
                     </span>
                   </div>
                   <AssignmentList items={mine} />

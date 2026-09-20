@@ -4,6 +4,9 @@ import { useEditor, EditorContent, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
 import Mention from "@tiptap/extension-mention";
+import Image from "@tiptap/extension-image";
+import Link from "@tiptap/extension-link";
+import { hydrateRichHtml } from "@/lib/rich-html";
 import { useEffect, useRef } from "react";
 import {
   Bold,
@@ -50,6 +53,8 @@ export function RichEditor({
   const editor = useEditor({
     extensions: [
       StarterKit.configure({ heading: { levels: [1, 2, 3] } }),
+      Image.configure({ inline: true, allowBase64: true }),
+      Link.configure({ openOnClick: true, HTMLAttributes: { target: "_blank", rel: "noopener noreferrer" } }),
       Placeholder.configure({ placeholder: placeholderText }),
       ...(mentions
         ? [
@@ -60,7 +65,7 @@ export function RichEditor({
           ]
         : []),
     ],
-    content,
+    content: hydrateRichHtml(content),
     immediatelyRender: false,
     autofocus: autoFocus,
     editorProps: {
@@ -72,9 +77,8 @@ export function RichEditor({
 
   // keep external content in sync when switching tasks
   useEffect(() => {
-    if (editor && content !== editor.getHTML()) {
-      editor.commands.setContent(content, { emitUpdate: false });
-    }
+    if (!editor) return;
+    editor.commands.setContent(hydrateRichHtml(content), { emitUpdate: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [content]);
 
@@ -127,5 +131,5 @@ function Toolbar({ editor }: { editor: Editor }) {
 
 /** Static renderer for stored HTML. */
 export function RichText({ html, className }: { html: string; className?: string }) {
-  return <div className={cn("rich", className)} dangerouslySetInnerHTML={{ __html: html }} />;
+  return <div className={cn("rich", className)} dangerouslySetInnerHTML={{ __html: hydrateRichHtml(html) }} />;
 }

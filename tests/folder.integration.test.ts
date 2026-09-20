@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { prisma } from "@/lib/db";
-import { createFolder, updateFolder } from "@/lib/folder-service";
+import { createFolder, folderScheduleFromTasks, rollupFolderSchedule, updateFolder } from "@/lib/folder-service";
 import { getSpaceOverview } from "@/lib/space-overview";
 import { ensureModuleStatuses } from "@/lib/module-status-service";
 import { createTask } from "@/lib/tasks";
@@ -124,4 +124,45 @@ describe("version folders", () => {
       loggedSeconds: 5400,
     });
   });
+
+  it("rolls version dates from earliest start and latest due", async () => {
+    expect(
+      folderScheduleFromTasks([
+        { startDate: "2026-07-10T16:00:00.000Z", dueDate: "2026-07-14T16:00:00.000Z", status: { name: "已完成" } },
+        { startDate: "2026-07-07T16:00:00.000Z", dueDate: "2026-08-25T16:00:00.000Z", status: { name: "已完成" } },
+        { startDate: "2026-06-01T16:00:00.000Z", dueDate: "2026-12-01T16:00:00.000Z", status: { name: "已取消" } },
+      ]),
+    ).toEqual({ startAt: "2026-07-08", targetLaunchAt: "2026-08-26" });
+
+    const folder = await createFolder({ spaceId, name: "v3.0 schedule" });
+    const list = await prisma.list.create({ data: { spaceId, folderId: folder.id, name: "研发过程" } });
+    const todo = await prisma.status.create({ data: { listId: list.id, name: "待开始", type: "NOT_STARTED", position: 0 } });
+    const cancelled = await prisma.status.create({ data: { listId: list.id, name: "已取消", type: "CLOSED", position: 1 } });
+    const early = await createTask({ listId: list.id, name: "Early", statusId: todo.id, createdById: userId });
+    const late = await createTask({ listId: list.id, name: "Late", statusId: todo.id, createdById: userId });
+    const dropped = await createTask({ listId: list.id, name: "Dropped", statusId: cancelled.id, createdById: userId });
+    await prisma.task.update({
+      where: { id: early.id },
+      data: { startDate: new Date("2026-07-07T16:00:00.000Z"), dueDate: new Date("2026-07-10T16:00:00.000Z") },
+    });
+    await prisma.task.update({
+      where: { id: late.id },
+      data: { startDate: new Date("2026-08-01T16:00:00.000Z"), dueDate: new Date("2026-08-25T16:00:00.000Z") },
+    });
+    await prisma.task.update({
+      where: { id: dropped.id },
+      data: { startDate: new Date("2026-01-01T16:00:00.000Z"), dueDate: new Date("2026-12-01T16:00:00.000Z") },
+    });
+
+    const rolled = await rollupFolderSchedule(folder.id);
+    expect(rolled.startAt ? localDay(rolled.startAt) : null).toBe("2026-07-08");
+    expect(rolled.targetLaunchAt ? localDay(rolled.targetLaunchAt) : null).toBe("2026-08-26");
+  });
 });
+
+function localDay(d: Date) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}

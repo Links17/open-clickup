@@ -55,7 +55,7 @@ export function ModuleCard({
   return (
     <div
       className={cn(
-        "group/card min-w-[140px] rounded-lg border",
+        "group/card relative min-w-[140px] rounded-lg border",
         compact ? "p-1.5" : "p-2.5",
         cancelled && "opacity-55",
       )}
@@ -87,7 +87,7 @@ export function ModuleCard({
           {node.name}
         </button>
         <ModuleProgress stat={stats[node.id]} color={status?.color} />
-        <div className="hidden shrink-0 group-hover/card:flex">
+        <div className="pointer-events-none absolute right-1 top-1 z-10 flex rounded bg-inherit opacity-0 group-hover/card:pointer-events-auto group-hover/card:opacity-100">
           <button
             onClick={(e) => {
               e.stopPropagation();

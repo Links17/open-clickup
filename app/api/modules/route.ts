@@ -7,6 +7,8 @@ const schema = z.object({
   name: z.string().trim().min(1, "name is required").max(80),
   parentId: z.string().nullish(),
   productCode: z.string().trim().max(40).nullish(),
+  grade: z.enum(["S", "A", "B", "C"]).nullish(),
+  lifecycle: z.enum(["PLANNING", "ACTIVE", "MAINTENANCE", "STALLED"]).nullish(),
 });
 
 export const GET = route(async () => {
@@ -17,12 +19,14 @@ export const GET = route(async () => {
 
 export const POST = route(async (req) => {
   const { workspaceId } = await requireRole("MEMBER");
-  const { name, parentId, productCode } = await readJson(req, schema);
+  const { name, parentId, productCode, grade, lifecycle } = await readJson(req, schema);
   const created = await createModule({
     workspaceId,
     name,
     parentId: parentId ?? null,
     productCode: productCode ?? null,
+    grade: grade ?? null,
+    lifecycle: lifecycle ?? null,
   });
   return ok(created);
 });

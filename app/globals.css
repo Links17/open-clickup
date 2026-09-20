@@ -217,6 +217,22 @@ body {
 .rich strong {
   font-weight: 700;
 }
+.rich img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+  display: inline-block;
+  vertical-align: middle;
+}
+.rich .mention img,
+.rich img.mention-avatar {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  object-fit: cover;
+  margin-right: 0.3em;
+  vertical-align: -3px;
+}
 /* tiptap empty placeholder */
 .rich p.is-editor-empty:first-child::before {
   content: attr(data-placeholder);
@@ -246,6 +262,8 @@ body {
 
 /* @mentions */
 .mention {
+  display: inline-flex;
+  align-items: center;
   background: var(--cu-purple-light);
   color: var(--cu-purple-dark);
   border-radius: 4px;

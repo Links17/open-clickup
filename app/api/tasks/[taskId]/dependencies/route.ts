@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { ApiError, readJson, route, ok } from "@/lib/api-helpers";
 import { publish } from "@/lib/events";
+import { assertPlanningAllowsTaskBreakdown } from "@/lib/tasks";
 
 type Ctx = { params: Promise<{ taskId: string }> };
 
@@ -14,6 +15,7 @@ const schema = z.object({
 export const POST = route(async (req, { params }: Ctx) => {
   const { taskId } = await params;
   await requireUser();
+  await assertPlanningAllowsTaskBreakdown(taskId);
   const { type, otherTaskId } = await readJson(req, schema);
 
   if (otherTaskId === taskId) throw new ApiError(400, "A task can't depend on itself");

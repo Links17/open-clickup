@@ -17,6 +17,7 @@ import { useUpdateTask } from "@/lib/hooks";
 import { StatusCircle } from "@/components/menus/status-control";
 import { AvatarStack } from "@/components/ui/avatar";
 import { useI18n } from "@/lib/i18n";
+import { useScrollGanttToToday } from "@/lib/gantt-scroll";
 
 function noonISO(d: Date): string {
   const x = new Date(d);
@@ -79,6 +80,7 @@ export function GanttView({
     max = startOfDay(addDays(max > today ? max : today, 7));
     return { start: min, days: eachDayOfInterval({ start: min, end: max }) };
   }, [tasks, launchDates]);
+  const scrollerRef = useScrollGanttToToday(start, DAY_W);
 
   const launchMarks = useMemo(() => {
     return (launchDates ?? [])
@@ -121,7 +123,7 @@ export function GanttView({
   }, [days, dateLocale]);
 
   return (
-    <div className="flex-1 overflow-auto">
+    <div ref={scrollerRef} className="flex-1 overflow-auto">
       <div className="inline-block min-w-full">
         {/* header */}
         <div className="sticky top-0 z-20 flex bg-cu-bg">

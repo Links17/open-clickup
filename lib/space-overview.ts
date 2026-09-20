@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { ApiError } from "@/lib/api-helpers";
 import { userSelect } from "@/lib/queries";
 import { listsTimeGraph } from "@/lib/timesheet";
+import { isEffortListKind } from "@/lib/list-kind";
 import {
   folderLaunchOverdue,
   ownLoggedTotals,
@@ -53,13 +54,13 @@ export async function getSpaceOverview(spaceId: string, folderId?: string | null
         orderBy: { position: "asc" },
         include: {
           status: { select: folderStatusSelect },
-          lists: { orderBy: { position: "asc" }, select: { id: true, name: true, folderId: true } },
+          lists: { orderBy: { position: "asc" }, select: { id: true, name: true, folderId: true, kind: true } },
         },
       },
       lists: {
         where: { folderId: null },
         orderBy: { position: "asc" },
-        select: { id: true, name: true, folderId: true },
+        select: { id: true, name: true, folderId: true, kind: true },
       },
     },
   });
@@ -71,18 +72,20 @@ export async function getSpaceOverview(spaceId: string, folderId?: string | null
   const scopedLists = focus
     ? focus.lists
     : [...space.folders.flatMap((f) => f.lists), ...space.lists];
-  const allListIds = [...space.folders.flatMap((f) => f.lists), ...space.lists].map((l) => l.id);
+  const effortListIds = (lists: Array<{ id: string; kind: string }>) =>
+    lists.filter((l) => isEffortListKind(l.kind)).map((l) => l.id);
+  const allEffortIds = effortListIds([...space.folders.flatMap((f) => f.lists), ...space.lists]);
 
-  const tasks: OverviewTask[] = allListIds.length
+  const tasks: OverviewTask[] = allEffortIds.length
     ? await prisma.task.findMany({
-        where: { listId: { in: allListIds }, archived: false },
+        where: { listId: { in: allEffortIds }, archived: false },
         select: overviewTaskSelect,
       })
     : [];
-  const graph = await listsTimeGraph(allListIds);
+  const graph = await listsTimeGraph(allEffortIds);
 
   const folders = space.folders.map((folder) => {
-    const ids = folder.lists.map((l) => l.id);
+    const ids = effortListIds(folder.lists);
     const folderTasks = tasksForLists(tasks, ids);
     const logged = ownLoggedTotals(graph.entries, new Set(folderTasks.map((t) => t.id)));
     const stats = taskEffortStats(folderTasks, logged.total);
@@ -101,7 +104,7 @@ export async function getSpaceOverview(spaceId: string, folderId?: string | null
     };
   });
 
-  const scopedTasks = tasksForLists(tasks, scopedLists.map((l) => l.id));
+  const scopedTasks = tasksForLists(tasks, effortListIds(scopedLists));
   const scopedLogged = ownLoggedTotals(graph.entries, new Set(scopedTasks.map((t) => t.id)));
   const profiles = new Map<string, PersonProfile>();
   for (const task of scopedTasks) {

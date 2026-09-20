@@ -77,23 +77,49 @@ export function TagChip({ name, color, className }: { name: string; color: strin
   );
 }
 
+export function DelayBadge({
+  status,
+  className,
+}: {
+  status: "delayed" | "ok" | null;
+  className?: string;
+}) {
+  const { t } = useI18n();
+  if (!status) return <span className={cn("text-[12px] text-cu-text-tertiary", className)}>—</span>;
+  if (status === "delayed") {
+    return (
+      <span className={cn("inline-flex items-center text-[12px] font-medium text-cu-urgent", className)}>
+        {t("delay.overdue")}
+      </span>
+    );
+  }
+  return (
+    <span className={cn("inline-flex items-center text-[12px] font-medium text-[#2ecd6f]", className)}>
+      {t("delay.ok")}
+    </span>
+  );
+}
+
 export function DueDate({
   date,
   done,
   delayed,
+  tone = "due",
   className,
 }: {
   date: Date | string | null;
   done?: boolean;
   delayed?: boolean;
+  /** `due` can go red/orange; `date` is just a calendar value (start dates). */
+  tone?: "due" | "date";
   className?: string;
 }) {
   const { t, dateLocale } = useI18n();
   if (!date) return null;
   const d = typeof date === "string" ? new Date(date) : date;
   const diff = differenceInCalendarDays(d, new Date());
-  const overdue = Boolean(delayed) || (diff < 0 && !done);
-  const soon = diff === 0 || diff === 1;
+  const overdue = tone === "due" && (Boolean(delayed) || (diff < 0 && !done));
+  const soon = tone === "due" && (diff === 0 || diff === 1);
 
   let label: string;
   if (isToday(d)) label = t("date.today");

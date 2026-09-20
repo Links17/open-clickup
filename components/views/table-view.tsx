@@ -20,6 +20,9 @@ import { LoggedTimeControl } from "@/components/menus/logged-time-control";
 import { CustomFieldCell } from "@/components/views/custom-field-cell";
 import { AddFieldDialog } from "@/components/views/add-field-dialog";
 import { BulkBar } from "@/components/views/bulk-bar";
+import { DelayBadge } from "@/components/ui/primitives";
+import { taskDelayStatus } from "@/lib/overview-stats";
+import { isEffortListKind } from "@/lib/list-kind";
 
 const PAGE_SIZE = 50;
 
@@ -35,6 +38,8 @@ export function TableView({
   const { list, tasks } = data;
   const statuses = list.statuses;
   const customFields = list.customFields;
+  const showEffort = isEffortListKind(list.kind);
+  const showDelay = list.kind === "DEV";
   const { workspace } = useWorkspace();
   const members = useMemo(() => workspace.members.map((m) => m.user), [workspace.members]);
   const update = useUpdateTask(list.id);
@@ -57,8 +62,23 @@ export function TableView({
     [tasks, groupBy, statuses, members],
   );
 
-  // grid template: name | status | assignee | priority | estimate | logged | start | due | custom fields...
-  const cols = `minmax(260px,2fr) 150px 130px 100px 90px 80px 120px 120px ${customFields.map(() => "130px").join(" ")} 40px`;
+  // grid template: name | status | assignee | priority | [estimate | logged] | start | due | custom fields...
+  const cols = [
+    "minmax(260px,2fr)",
+    "150px",
+    "130px",
+    "100px",
+    showEffort ? "90px" : null,
+    showEffort ? "80px" : null,
+    "120px",
+    "120px",
+    showEffort ? "120px" : null,
+    showDelay ? "96px" : null,
+    ...customFields.map(() => "130px"),
+    "40px",
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   return (
     <div className="flex-1 overflow-auto">
@@ -72,10 +92,12 @@ export function TableView({
           <Cell>{t("col.status")}</Cell>
           <Cell>{t("col.assignee")}</Cell>
           <Cell>{t("col.priority")}</Cell>
-          <Cell>{t("col.estimate")}</Cell>
-          <Cell>{t("col.logged")}</Cell>
+          {showEffort && <Cell>{t("col.estimate")}</Cell>}
+          {showEffort && <Cell>{t("col.logged")}</Cell>}
           <Cell>{t("col.startDate")}</Cell>
           <Cell>{t("col.dueDate")}</Cell>
+          {showEffort && <Cell>{t("col.completedAt")}</Cell>}
+          {showDelay && <Cell>{t("col.delay")}</Cell>}
           {customFields.map((f) => (
             <Cell key={f.id}>
               <button
@@ -114,6 +136,8 @@ export function TableView({
             onToggleSelect={toggleSelect}
             onOpenTask={onOpenTask}
             onUpdate={(taskId, patch) => update.mutate({ taskId, patch })}
+            showEffort={showEffort}
+            showDelay={showDelay}
           />
         ))}
       </div>
@@ -152,6 +176,8 @@ function TableGroup({
   onToggleSelect,
   onOpenTask,
   onUpdate,
+  showEffort,
+  showDelay,
 }: {
   group: TaskGroup;
   statuses: StatusModel[];
@@ -164,6 +190,8 @@ function TableGroup({
   onToggleSelect: (id: string) => void;
   onOpenTask: (id: string) => void;
   onUpdate: (taskId: string, patch: Record<string, unknown>) => void;
+  showEffort: boolean;
+  showDelay: boolean;
 }) {
   const [collapsed, setCollapsed] = useState(false);
   const [visible, setVisible] = useState(PAGE_SIZE);
@@ -232,23 +260,27 @@ function TableGroup({
               <Cell onClick={(e) => e.stopPropagation()}>
                 <PriorityControl value={task.priority} onChange={(p) => onUpdate(task.id, { priority: p })} />
               </Cell>
-              <Cell className="text-[13px] text-cu-text-secondary" onClick={(e) => e.stopPropagation()}>
-                <EstimateControl
-                  minutes={task.timeEstimate}
-                  onChange={(minutes) => onUpdate(task.id, { timeEstimate: minutes })}
-                  compact
-                />
-              </Cell>
-              <Cell className="text-[13px] text-cu-text-secondary" onClick={(e) => e.stopPropagation()}>
-                <LoggedTimeControl
-                  totalSeconds={displayLoggedTotal(task)}
-                  entries={task.timeEntries ?? []}
-                  currentUserId={currentUser.id}
-                  byUserLabel={byUserTitle(task.loggedByUser, memberNames)}
-                  onSet={(durationSeconds, workDate) => logTime.mutate({ taskId: task.id, durationSeconds, workDate })}
-                  compact
-                />
-              </Cell>
+              {showEffort && (
+                <Cell className="text-[13px] text-cu-text-secondary" onClick={(e) => e.stopPropagation()}>
+                  <EstimateControl
+                    minutes={task.timeEstimate}
+                    onChange={(minutes) => onUpdate(task.id, { timeEstimate: minutes })}
+                    compact
+                  />
+                </Cell>
+              )}
+              {showEffort && (
+                <Cell className="text-[13px] text-cu-text-secondary" onClick={(e) => e.stopPropagation()}>
+                  <LoggedTimeControl
+                    totalSeconds={displayLoggedTotal(task)}
+                    entries={task.timeEntries ?? []}
+                    currentUserId={currentUser.id}
+                    byUserLabel={byUserTitle(task.loggedByUser, memberNames)}
+                    onSet={(durationSeconds, workDate) => logTime.mutate({ taskId: task.id, durationSeconds, workDate })}
+                    compact
+                  />
+                </Cell>
+              )}
               <Cell className="text-[13px] text-cu-text-secondary" onClick={(e) => e.stopPropagation()}>
                 <DateControl
                   value={task.startDate}
@@ -260,11 +292,27 @@ function TableGroup({
                 <DateControl
                   value={task.dueDate}
                   done={isCompleteType(task.status.type)}
-                  delayed={task.delayed}
+                  delayed={taskDelayStatus(task) === "delayed"}
+                  tone="due"
                   onChange={(d) => onUpdate(task.id, { dueDate: d ? d.toISOString() : null })}
                   placeholder=""
                 />
               </Cell>
+              {showEffort && (
+                <Cell className="text-[13px] text-cu-text-secondary" onClick={(e) => e.stopPropagation()}>
+                  <DateControl
+                    value={task.completedAt}
+                    done={isCompleteType(task.status.type)}
+                    onChange={(d) => onUpdate(task.id, { completedAt: d ? d.toISOString() : null })}
+                    placeholder=""
+                  />
+                </Cell>
+              )}
+              {showDelay && (
+                <Cell>
+                  <DelayBadge status={taskDelayStatus(task)} />
+                </Cell>
+              )}
               {customFields.map((f) => (
                 <Cell key={f.id} onClick={(e) => e.stopPropagation()}>
                   <CustomFieldCell field={f} values={task.customFieldValues} />

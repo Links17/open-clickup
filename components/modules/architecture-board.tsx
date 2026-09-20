@@ -91,7 +91,7 @@ function LayerRow({
   return (
     <>
     <div className="grid grid-cols-[160px_1fr] items-start gap-3 border-t border-cu-border py-3 first:border-t-0">
-      <div className="group/layer sticky top-0 flex min-h-[40px] items-start gap-1 pt-1">
+      <div className="group/layer relative sticky top-0 flex min-h-[40px] items-start gap-1 pt-1">
         {renaming ? (
           <InlineName
             initial={layer.name}
@@ -107,11 +107,11 @@ function LayerRow({
             <button
               type="button"
               onClick={() => onOpen(layer.id)}
-              className="min-w-0 flex-1 text-left text-[13px] font-semibold text-cu-text hover:underline"
+              className="min-w-0 flex-1 truncate text-left text-[13px] font-semibold text-cu-text hover:underline"
             >
               {layer.name}
             </button>
-            <div className="hidden shrink-0 group-hover/layer:flex">
+            <div className="pointer-events-none absolute right-0 top-1 z-10 flex bg-cu-bg opacity-0 group-hover/layer:pointer-events-auto group-hover/layer:opacity-100">
               <button
                 onClick={() => setRenaming(true)}
                 title={t("modules.renameLayer")}

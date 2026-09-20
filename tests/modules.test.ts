@@ -43,6 +43,26 @@ describe("buildModuleTree", () => {
     expect(tree.map((n) => n.id)).toEqual(["a", "b"]);
     expect(tree[0].children.map((n) => n.id)).toEqual(["a1"]);
   });
+
+  it("orders product roots by S/A/B/C then listed name", () => {
+    const tree = buildModuleTree([
+      { id: "ai", parentId: null, name: "SenseCraft AI", position: 1000, grade: "C" },
+      { id: "arm", parentId: null, name: "机械臂训练平台", position: 5000, grade: "S" },
+      { id: "voice", parentId: null, name: "SenseCraft Voice", position: 2000, grade: "A" },
+      { id: "mesh", parentId: null, name: "MeshMSG", position: 3000, grade: "B" },
+    ]);
+    expect(tree.map((n) => n.id)).toEqual(["arm", "voice", "mesh", "ai"]);
+  });
+
+  it("keeps S/A/B/C product order when child positions sit between products", () => {
+    const tree = buildModuleTree([
+      { id: "c", parentId: null, name: "SenseCraft AI", position: 1000, grade: "C" },
+      { id: "s", parentId: null, name: "机械臂训练平台", position: 9000, grade: "S" },
+      { id: "child", parentId: "s", name: "客户端", position: 1500 },
+    ]);
+    expect(tree.map((n) => n.id)).toEqual(["s", "c"]);
+    expect(tree[0].children.map((n) => n.id)).toEqual(["child"]);
+  });
 });
 
 describe("flattenModuleTree", () => {

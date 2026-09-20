@@ -14,6 +14,7 @@ import {
 import { cn } from "@/lib/utils";
 import { StatusCircle, type StatusLike } from "@/components/menus/status-control";
 import { useI18n } from "@/lib/i18n";
+import { useScrollGanttToToday } from "@/lib/gantt-scroll";
 
 const DAY_W = 34;
 const NAME_W = 260;
@@ -61,6 +62,7 @@ export function VersionGantt({
     max = startOfDay(addDays(max > today ? max : today, 7));
     return { start: min, days: eachDayOfInterval({ start: min, end: max }) };
   }, [versions]);
+  const scrollerRef = useScrollGanttToToday(start, DAY_W);
 
   const months = useMemo(() => {
     const out: { label: string; span: number }[] = [];
@@ -74,7 +76,7 @@ export function VersionGantt({
   }, [days, dateLocale]);
 
   return (
-    <div className="flex-1 overflow-auto">
+    <div ref={scrollerRef} className="flex-1 overflow-auto">
       <div className="inline-block min-w-full">
         <div className="sticky top-0 z-20 flex bg-cu-bg">
           <div

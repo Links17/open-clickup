@@ -5,6 +5,7 @@ import { ApiError, readJson, route, ok } from "@/lib/api-helpers";
 import { publish } from "@/lib/events";
 import { todayWorkDate } from "@/lib/time";
 import { startTimer, stopTimer, upsertDayLog } from "@/lib/timesheet";
+import { isEffortListKind } from "@/lib/list-kind";
 
 type Ctx = { params: Promise<{ taskId: string }> };
 
@@ -25,8 +26,14 @@ export const POST = route(async (req, { params }: Ctx) => {
   const user = await requireUser();
   const input = await readJson(req, schema);
 
-  const task = await prisma.task.findUnique({ where: { id: taskId }, select: { listId: true } });
+  const task = await prisma.task.findUnique({
+    where: { id: taskId },
+    select: { listId: true, list: { select: { kind: true } } },
+  });
   if (!task) throw new ApiError(404, "Task not found");
+  if (!isEffortListKind(task.list.kind)) {
+    throw new ApiError(400, "This list does not record hours.");
+  }
 
   if (input.action === "start") {
     const entry = await startTimer(taskId, user.id);

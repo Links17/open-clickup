@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   computeDelayed,
+  delayStatus,
   folderLaunchOverdue,
   ownLoggedTotals,
   peopleEffort,
@@ -42,6 +43,51 @@ describe("taskOverviewStats", () => {
       now,
     );
     expect(late).toEqual({ total: 2, completed: 2, overdue: 2 });
+  });
+});
+
+describe("delayStatus matches Base 是否延期", () => {
+  const now = new Date("2026-09-17T12:00:00");
+
+  it("is empty without assignee or due date", () => {
+    expect(delayStatus({ dueDate: "2026-09-10", hasAssignee: false, statusName: "进行中", now })).toBeNull();
+    expect(delayStatus({ dueDate: null, hasAssignee: true, statusName: "进行中", now })).toBeNull();
+  });
+
+  it("marks open work delayed only after the due calendar day", () => {
+    expect(delayStatus({ dueDate: "2026-09-10", hasAssignee: true, statusName: "进行中", now })).toBe("delayed");
+    expect(delayStatus({ dueDate: "2026-09-17", hasAssignee: true, statusName: "进行中", now })).toBe("ok");
+    expect(delayStatus({ dueDate: "2026-09-10", hasAssignee: true, statusName: "已取消", now })).toBe("delayed");
+  });
+
+  it("uses 已完成 + 实际完成时间, not CLOSED type", () => {
+    expect(
+      delayStatus({
+        dueDate: "2026-09-10",
+        hasAssignee: true,
+        statusName: "已完成",
+        completedAt: "2026-09-16",
+        now,
+      }),
+    ).toBe("delayed");
+    expect(
+      delayStatus({
+        dueDate: "2026-09-10",
+        hasAssignee: true,
+        statusName: "已完成",
+        completedAt: null,
+        now,
+      }),
+    ).toBe("ok");
+    expect(
+      delayStatus({
+        dueDate: "2026-09-20",
+        hasAssignee: true,
+        statusName: "已完成",
+        completedAt: "2026-09-17",
+        now,
+      }),
+    ).toBe("ok");
   });
 });
 

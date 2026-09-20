@@ -103,7 +103,7 @@ function DepRow({ task, onRemove }: { task: LinkedTask; onRemove: () => void }) 
       />
       <button
         onClick={() => router.push(`/l/${task.listId}?task=${task.id}`)}
-        className={`min-w-0 flex-1 truncate text-left text-[13px] hover:text-cu-purple ${done ? "text-cu-text-tertiary line-through" : "text-cu-text"}`}
+        className={`min-w-0 flex-1 truncate text-left text-[13px] hover:text-cu-purple ${task.status.name === "已取消" ? "text-cu-text-tertiary line-through" : "text-cu-text"}`}
         title={task.name}
       >
         {task.name}

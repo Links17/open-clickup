@@ -32,9 +32,11 @@ import { groupTasks, type TaskGroup } from "@/lib/grouping";
 import type { GroupBy } from "@/lib/view-state";
 import type { Priority } from "@/lib/enums";
 import { StatusCircle } from "@/components/menus/status-control";
-import { PriorityFlag, DueDate, TagChip } from "@/components/ui/primitives";
+import { PriorityFlag, DueDate, DelayBadge, TagChip } from "@/components/ui/primitives";
+import { taskDelayStatus } from "@/lib/overview-stats";
 import { AvatarStack } from "@/components/ui/avatar";
 import { isCompleteType } from "@/lib/status";
+import { isPlanningListKind } from "@/lib/list-kind";
 
 type Columns = Record<string, TaskWithRelations[]>;
 
@@ -50,6 +52,7 @@ export function BoardView({
   const { list, tasks } = data;
   const statuses = list.statuses;
   const firstStatusId = statuses[0]?.id;
+  const showSubtasks = !isPlanningListKind(list.kind);
   const { workspace } = useWorkspace();
   const members = useMemo(() => workspace.members.map((m) => m.user), [workspace.members]);
   const update = useUpdateTask(list.id);
@@ -173,11 +176,12 @@ export function BoardView({
                 status={groupBy === "status" ? statusById.get(group.id) : undefined}
                 onOpenTask={onOpenTask}
                 onCollapse={() => toggleCollapse(group.id)}
+                showSubtasks={showSubtasks}
               />
             ),
           )}
         </div>
-        <DragOverlay>{activeTask ? <Card task={activeTask} overlay /> : null}</DragOverlay>
+        <DragOverlay>{activeTask ? <Card task={activeTask} overlay showSubtasks={showSubtasks} /> : null}</DragOverlay>
       </DndContext>
     </div>
   );
@@ -207,6 +211,7 @@ function Column({
   status,
   onOpenTask,
   onCollapse,
+  showSubtasks,
 }: {
   group: TaskGroup;
   tasks: TaskWithRelations[];
@@ -215,6 +220,7 @@ function Column({
   status: StatusModel | undefined;
   onOpenTask: (id: string) => void;
   onCollapse: () => void;
+  showSubtasks: boolean;
 }) {
   const create = useCreateTask(listId);
   const t = useT();
@@ -265,7 +271,7 @@ function Column({
           )}
         >
           {tasks.map((task) => (
-            <SortableCard key={task.id} task={task} onOpenTask={onOpenTask} />
+            <SortableCard key={task.id} task={task} onOpenTask={onOpenTask} showSubtasks={showSubtasks} />
           ))}
         </div>
       </SortableContext>
@@ -369,7 +375,15 @@ function WipEditor({ status, listId }: { status: StatusModel; listId: string }) 
   );
 }
 
-function SortableCard({ task, onOpenTask }: { task: TaskWithRelations; onOpenTask: (id: string) => void }) {
+function SortableCard({
+  task,
+  onOpenTask,
+  showSubtasks,
+}: {
+  task: TaskWithRelations;
+  onOpenTask: (id: string) => void;
+  showSubtasks: boolean;
+}) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: task.id,
     data: { type: "card" },
@@ -383,12 +397,13 @@ function SortableCard({ task, onOpenTask }: { task: TaskWithRelations; onOpenTas
       {...listeners}
       onClick={() => onOpenTask(task.id)}
     >
-      <Card task={task} />
+      <Card task={task} showSubtasks={showSubtasks} />
     </div>
   );
 }
 
-function Card({ task, overlay }: { task: TaskWithRelations; overlay?: boolean }) {
+function Card({ task, overlay, showSubtasks = true }: { task: TaskWithRelations; overlay?: boolean; showSubtasks?: boolean }) {
+  const delay = taskDelayStatus(task);
   return (
     <div
       className={cn(
@@ -416,10 +431,11 @@ function Card({ task, overlay }: { task: TaskWithRelations; overlay?: boolean })
 
       <div className="mt-2 flex items-center gap-2 pl-5 text-cu-text-tertiary">
         {task.dueDate && (
-          <DueDate date={task.dueDate} done={isCompleteType(task.status.type)} delayed={task.delayed} />
+          <DueDate date={task.dueDate} done={isCompleteType(task.status.type)} delayed={delay === "delayed"} />
         )}
+        {delay === "delayed" && <DelayBadge status={delay} />}
         <div className="ml-auto flex items-center gap-2">
-          {task._count.subtasks > 0 && (
+          {showSubtasks && task._count.subtasks > 0 && (
             <span className="flex items-center gap-0.5 text-[11px]">
               <GitBranch className="h-3 w-3" />
               {task._count.subtasks}

@@ -13,6 +13,7 @@ import {
 import { CalendarClock, ChevronDown } from "lucide-react";
 import { useMyTasks, useLogTime, type MyTask } from "@/lib/hooks";
 import { WeekTimesheet } from "@/components/timesheet/week-strip";
+import { HomeTeamHours } from "@/components/timesheet/home-team-hours";
 import { byUserTitle, displayLoggedTotal } from "@/lib/time";
 import { LoggedTimeControl } from "@/components/menus/logged-time-control";
 import { useWorkspace } from "@/components/workspace-context";
@@ -21,6 +22,7 @@ import { PriorityFlag, TagChip } from "@/components/ui/primitives";
 import type { Priority, StatusType } from "@/lib/enums";
 import { cn } from "@/lib/utils";
 import { useI18n, useT } from "@/lib/i18n";
+import { isHoursLead } from "@/lib/roles";
 
 type BucketKey = "overdue" | "today" | "upcoming" | "later" | "none";
 
@@ -40,9 +42,10 @@ function greeting(t: (key: string) => string): string {
 }
 
 export default function HomePage() {
-  const { currentUser } = useWorkspace();
+  const { currentUser, workspace } = useWorkspace();
   const { data, isLoading } = useMyTasks();
   const { t, dateLocale, locale } = useI18n();
+  const lead = isHoursLead(workspace.members.find((m) => m.user.id === currentUser.id)?.role);
 
   const { buckets, done } = useMemo(() => {
     const today = startOfDay(new Date());
@@ -77,7 +80,7 @@ export default function HomePage() {
 
   return (
     <div className="flex-1 overflow-y-auto">
-      <div className="mx-auto max-w-3xl px-6 py-8">
+      <div className={cn("mx-auto px-6 py-8", lead ? "max-w-5xl" : "max-w-3xl")}>
         <div className="mb-6">
           <h1 className="text-2xl font-bold text-cu-text">
             {greeting(t)}{locale === "zh" ? "，" : ", "}{currentUser.name.split(" ")[0]}
@@ -93,6 +96,7 @@ export default function HomePage() {
         </div>
 
         <WeekTimesheet />
+        <HomeTeamHours />
 
         {isLoading && <p className="text-[13px] text-cu-text-tertiary">{t("common.loading")}</p>}
 
@@ -165,7 +169,7 @@ function DoneSection({ tasks }: { tasks: MyTask[] }) {
       {open && (
         <div className="overflow-hidden rounded-lg border border-cu-border">
           {tasks.map((t) => (
-            <TaskRow key={t.id} task={t} muted />
+            <TaskRow key={t.id} task={t} />
           ))}
         </div>
       )}
@@ -173,7 +177,7 @@ function DoneSection({ tasks }: { tasks: MyTask[] }) {
   );
 }
 
-function TaskRow({ task, muted }: { task: MyTask; muted?: boolean }) {
+function TaskRow({ task }: { task: MyTask }) {
   const router = useRouter();
   const { dateLocale } = useI18n();
   const logTime = useLogTime(task.listId);
@@ -187,7 +191,7 @@ function TaskRow({ task, muted }: { task: MyTask; muted?: boolean }) {
         className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
       >
         <StatusCircle status={{ color: task.status.color, type: task.status.type as StatusType }} size={15} />
-        <span className={cn("min-w-0 flex-1 truncate text-[13px]", muted ? "text-cu-text-tertiary line-through" : "text-cu-text")}>
+        <span className={cn("min-w-0 flex-1 truncate text-[13px]", task.status.name === "已取消" ? "text-cu-text-tertiary line-through" : "text-cu-text")}>
           {task.name}
         </span>
         {task.module && (

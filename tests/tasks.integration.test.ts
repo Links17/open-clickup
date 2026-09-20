@@ -74,7 +74,7 @@ describe("updateTask status change", () => {
     const task = await createTask({ listId, name: "Late closed", createdById: userId });
     const due = new Date();
     due.setDate(due.getDate() - 3);
-    await updateTask(task.id, { dueDate: due.toISOString() }, userId);
+    await updateTask(task.id, { dueDate: due.toISOString(), assigneeIds: [userId] }, userId);
     const done = await updateTask(task.id, { statusId: status.DONE }, userId);
     expect(done.delayed).toBe(true);
     expect(done.completedAt).not.toBeNull();
@@ -82,6 +82,21 @@ describe("updateTask status change", () => {
     const closed = await updateTask(task.id, { statusId: status.CLOSED }, userId);
     expect(closed.delayed).toBe(true);
     expect(closed.completedAt?.toISOString()).toBe(firstCompletedAt);
+  });
+
+  it("accepts an explicit completedAt and recomputes delayed", async () => {
+    const task = await createTask({ listId, name: "Base completed", createdById: userId });
+    await updateTask(
+      task.id,
+      { dueDate: "2026-08-10T12:00:00.000Z", assigneeIds: [userId], statusId: status.DONE },
+      userId,
+    );
+    const late = await updateTask(task.id, { completedAt: "2026-08-20T12:00:00.000Z" }, userId);
+    expect(late.completedAt?.toISOString()).toBe("2026-08-20T12:00:00.000Z");
+    expect(late.delayed).toBe(true);
+    const onTime = await updateTask(task.id, { completedAt: "2026-08-09T12:00:00.000Z" }, userId);
+    expect(onTime.completedAt?.toISOString()).toBe("2026-08-09T12:00:00.000Z");
+    expect(onTime.delayed).toBe(false);
   });
 });
 
@@ -115,5 +130,24 @@ describe("assignee diffing", () => {
     const types = (await prisma.activity.findMany({ where: { taskId: task.id } })).map((a) => a.type);
     expect(types).toContain("assignee_added");
     expect(types).toContain("assignee_removed");
+  });
+});
+
+describe("planning lists do not record hours", () => {
+  it("rejects timeEstimate on a PLANNING list", async () => {
+    const existing = await prisma.list.findUniqueOrThrow({ where: { id: listId }, select: { spaceId: true } });
+    const planning = await prisma.list.create({
+      data: { spaceId: existing.spaceId, name: "产品规划", kind: "PLANNING" },
+    });
+    const st = await prisma.status.create({
+      data: { listId: planning.id, name: "规划中", type: "NOT_STARTED", position: 0 },
+    });
+    const task = await prisma.task.create({
+      data: { listId: planning.id, statusId: st.id, name: "PRD", position: 1 },
+    });
+    await expect(updateTask(task.id, { timeEstimate: 120 }, userId)).rejects.toMatchObject({
+      status: 400,
+      message: "This list does not record hours.",
+    });
   });
 });

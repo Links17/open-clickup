@@ -1,5 +1,39 @@
+import { gzipSync } from "node:zlib";
 import { NextResponse } from "next/server";
 import { ZodType } from "zod";
+
+const GZIP_MIN_BYTES = 1024;
+
+function acceptsGzip(req: Request): boolean {
+  return /(?:^|,)\s*gzip\b/i.test(req.headers.get("accept-encoding") ?? "");
+}
+
+function compressibleType(type: string): boolean {
+  return type.includes("application/json") || type.startsWith("text/");
+}
+
+/** Gzip JSON/text API bodies when the client asks for it and the payload is large enough. */
+export async function gzipJsonResponse(req: Request, res: NextResponse): Promise<NextResponse> {
+  if (!acceptsGzip(req)) return res;
+  if (res.headers.get("content-encoding")) return res;
+  const type = res.headers.get("content-type") ?? "";
+  if (!compressibleType(type)) return res;
+
+  const buf = Buffer.from(await res.arrayBuffer());
+  const headers = new Headers(res.headers);
+  if (buf.length < GZIP_MIN_BYTES) {
+    return new NextResponse(buf, { status: res.status, headers });
+  }
+  const gz = gzipSync(buf);
+  if (gz.length >= buf.length) {
+    return new NextResponse(buf, { status: res.status, headers });
+  }
+  headers.set("content-encoding", "gzip");
+  headers.set("content-length", String(gz.length));
+  const vary = headers.get("vary");
+  headers.set("vary", vary && !/\baccept-encoding\b/i.test(vary) ? `${vary}, Accept-Encoding` : vary ?? "Accept-Encoding");
+  return new NextResponse(gz, { status: res.status, headers });
+}
 
 export type ApiEnvelope<T> = {
   code: number;
@@ -64,9 +98,9 @@ export function route<Ctx>(
 ): (req: Request, ctx: Ctx) => Promise<NextResponse> {
   return async (req, ctx) => {
     try {
-      return await fn(req, ctx);
+      return await gzipJsonResponse(req, await fn(req, ctx));
     } catch (e) {
-      return handleError(e);
+      return gzipJsonResponse(req, handleError(e));
     }
   };
 }

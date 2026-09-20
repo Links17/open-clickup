@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { PanelLeft, Menu } from "lucide-react";
 import { useBootstrap, useRealtime } from "@/lib/hooks";
@@ -10,6 +10,8 @@ import { CommandPalette } from "@/components/command-palette";
 import { ShortcutsHelp } from "@/components/shortcuts-help";
 import { ToastProvider } from "@/components/ui/toast";
 import { useT } from "@/lib/i18n";
+import { usePersistedWidth } from "@/lib/use-persisted-width";
+import { WidthDragEdge } from "@/components/ui/width-drag-edge";
 
 function isTyping(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
@@ -20,6 +22,7 @@ function isTyping(target: EventTarget | null): boolean {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { data, isLoading, error } = useBootstrap();
   const [collapsed, setCollapsed] = useState(false);
+  const [sidebarW, setSidebarW] = usePersistedWidth("csg-pm-sidebar-w", 260, 180, 480);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -73,28 +76,38 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <WorkspaceProvider data={data}>
       <ToastProvider>
-      <div className="flex h-full w-full overflow-hidden">
+      <div className="relative flex h-full w-full overflow-hidden">
         {/* Desktop sidebar (collapsible) */}
-        <div className="hidden md:flex">
-          {collapsed ? (
-            <button
-              onClick={() => setCollapsed(false)}
-              className="absolute left-2 top-2 z-20 rounded p-1.5 text-cu-text-secondary hover:bg-cu-hover-strong"
-              title={t("nav.openSidebar")}
-            >
-              <PanelLeft className="h-4 w-4" />
-            </button>
-          ) : (
-            <Sidebar onCollapse={() => setCollapsed(true)} />
-          )}
-        </div>
+        {collapsed ? (
+          <button
+            onClick={() => setCollapsed(false)}
+            className="absolute left-2 top-2 z-20 hidden rounded p-1.5 text-cu-text-secondary hover:bg-cu-hover-strong md:block"
+            title={t("nav.openSidebar")}
+          >
+            <PanelLeft className="h-4 w-4" />
+          </button>
+        ) : (
+          <div className="relative hidden h-full shrink-0 md:flex" style={{ width: sidebarW }}>
+            <Suspense fallback={null}>
+              <Sidebar onCollapse={() => setCollapsed(true)} />
+            </Suspense>
+            <WidthDragEdge
+              width={sidebarW}
+              onWidth={setSidebarW}
+              edge="right"
+              title={t("nav.resizeSidebar")}
+            />
+          </div>
+        )}
 
         {/* Mobile drawer */}
         {mobileOpen && (
           <>
             <div className="fixed inset-0 z-40 bg-black/40 md:hidden" onClick={() => setMobileOpen(false)} />
-            <div className="fixed inset-y-0 left-0 z-50 md:hidden">
-              <Sidebar onCollapse={() => setMobileOpen(false)} />
+            <div className="fixed inset-y-0 left-0 z-50 w-[min(260px,85vw)] md:hidden">
+              <Suspense fallback={null}>
+                <Sidebar onCollapse={() => setMobileOpen(false)} />
+              </Suspense>
             </div>
           </>
         )}

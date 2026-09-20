@@ -23,6 +23,7 @@ model User {
   passwordHash String?
   color        String   @default("#7b68ee") // avatar background
   avatarUrl    String?
+  jobKind      JobKind?
   createdAt    DateTime @default(now())
 
   memberships   WorkspaceMember[]
@@ -66,6 +67,7 @@ model Notification {
   task  Task? @relation(fields: [taskId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([actorId])
 }
 
 model Session {
@@ -120,6 +122,8 @@ model FeatureModule {
   statusId    String
   name        String
   productCode String?
+  grade       ProductGrade     @default(C)
+  lifecycle   ProductLifecycle @default(ACTIVE)
   position    Float    @default(0)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -150,11 +154,32 @@ model WorkspaceModuleStatus {
   @@index([workspaceId])
 }
 
+enum ProductGrade {
+  S
+  A
+  B
+  C
+}
+
+enum ProductLifecycle {
+  PLANNING
+  ACTIVE
+  MAINTENANCE
+  STALLED
+}
+
 enum MemberRole {
   OWNER
   ADMIN
   MEMBER
   GUEST
+}
+
+enum JobKind {
+  ENGINEER
+  PRODUCT
+  PM
+  OPS
 }
 
 model WorkspaceMember {
@@ -216,6 +241,7 @@ model List {
   spaceId   String // denormalized: always set, even for folder lists
   folderId  String? // null = folderless list (lives directly in space)
   name      String
+  kind      ListKind @default(DEV)
   color     String?
   icon      String?
   position  Float    @default(0)
@@ -236,6 +262,13 @@ model List {
 // ----------------------------------------------------------------------------
 // Statuses (per-list workflow)
 // ----------------------------------------------------------------------------
+
+enum ListKind {
+  PLANNING
+  DEV
+  TEST
+  MARKET
+}
 
 enum StatusType {
   NOT_STARTED
@@ -311,9 +344,12 @@ model Task {
   blockedBy         TaskDependency[]   @relation("Blocked") // edges where this task waits on another
 
   @@index([listId])
+  @@index([listId, parentId, archived])
   @@index([statusId])
   @@index([parentId])
   @@index([moduleId])
+  @@index([moduleId, archived])
+  @@index([createdById])
 }
 
 model TaskAssignee {
@@ -472,6 +508,7 @@ model Comment {
   reactions CommentReaction[]
 
   @@index([taskId])
+  @@index([userId])
 }
 
 model CommentReaction {
@@ -498,6 +535,7 @@ model Activity {
   user User? @relation(fields: [userId], references: [id])
 
   @@index([taskId])
+  @@index([userId])
 }
 
 // ----------------------------------------------------------------------------

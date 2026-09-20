@@ -38,6 +38,8 @@ import type { SpaceNode, FolderNode, ListNode } from "@/lib/queries";
 import { Avatar } from "@/components/ui/avatar";
 import { useT } from "@/lib/i18n";
 import { StatusControl } from "@/components/menus/status-control";
+import { CreateListDialog, ListKindGlyph } from "@/components/sidebar/create-list-dialog";
+import { GradeBadge } from "@/components/modules/grade-badge";
 
 export function Sidebar({ onCollapse }: { onCollapse?: () => void }) {
   const { workspace, favorites } = useWorkspace();
@@ -54,7 +56,7 @@ export function Sidebar({ onCollapse }: { onCollapse?: () => void }) {
     .filter((l) => favorites.includes(l.id));
 
   return (
-    <aside className="flex h-full w-[var(--sidebar-w,260px)] shrink-0 flex-col border-r border-cu-border bg-cu-sidebar text-cu-text">
+    <aside className="flex h-full w-full shrink-0 flex-col border-r border-cu-border bg-cu-sidebar text-cu-text">
       {/* Workspace header */}
       <div className="flex items-center gap-2 px-3 py-2.5">
         <div className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 py-1">
@@ -278,13 +280,15 @@ function SpaceItem({ space }: { space: SpaceNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const { createList, createFolder, rename, remove } = useHierarchy();
+  const { workspace } = useWorkspace();
+  const { createFolder, rename, remove } = useHierarchy();
   const t = useT();
   const [open, setOpen] = useState(true);
   const [creating, setCreating] = useState<"list" | "folder" | null>(null);
   const [renaming, setRenaming] = useState(false);
   const hasChildren = space.folders.length > 0 || space.lists.length > 0;
   const spaceActive = pathname === `/s/${space.id}` && !searchParams.get("folder");
+  const grade = workspace.modules.find((m) => !m.parentId && m.name === space.name)?.grade;
 
   if (renaming) {
     return (
@@ -321,6 +325,7 @@ function SpaceItem({ space }: { space: SpaceNode }) {
         href={`/s/${space.id}`}
         active={spaceActive}
         bold
+        meta={<GradeBadge grade={grade} />}
         onRename={() => setRenaming(true)}
         onDelete={() => remove.mutate({ kind: "spaces", id: space.id, name: space.name })}
         addMenu={
@@ -339,16 +344,13 @@ function SpaceItem({ space }: { space: SpaceNode }) {
             <ListItemRow key={list.id} list={list} depth={1} />
           ))}
           {creating === "list" && (
-            <InlineInput
-              depth={1}
-              placeholder={t("nav.listName")}
-              leading={<ListIcon className="h-4 w-4 text-cu-text-secondary" />}
-              onSubmit={async (name) => {
-                const l = await createList.mutateAsync({ spaceId: space.id, name });
+            <CreateListDialog
+              spaceId={space.id}
+              onCreated={(id) => {
                 setCreating(null);
-                router.push(`/l/${l.id}`);
+                router.push(`/l/${id}`);
               }}
-              onCancel={() => setCreating(null)}
+              onClose={() => setCreating(null)}
             />
           )}
           {creating === "folder" && (
@@ -371,7 +373,7 @@ function FolderItem({ folder }: { folder: FolderNode }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { workspace } = useWorkspace();
-  const { createList, rename, remove } = useHierarchy();
+  const { rename, remove } = useHierarchy();
   const updateFolder = useUpdateFolder();
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -437,25 +439,19 @@ function FolderItem({ folder }: { folder: FolderNode }) {
         onDelete={() => remove.mutate({ kind: "folders", id: folder.id, name: folder.name })}
         onAdd={() => { setOpen(true); setCreating(true); }}
       />
-      {open && (
-        <>
-          {folder.lists.map((list) => (
-            <ListItemRow key={list.id} list={list} depth={2} />
-          ))}
-          {creating && (
-            <InlineInput
-              depth={2}
-              placeholder={t("nav.listName")}
-              leading={<ListIcon className="h-4 w-4 text-cu-text-secondary" />}
-              onSubmit={async (name) => {
-                const l = await createList.mutateAsync({ spaceId: folder.spaceId, folderId: folder.id, name });
-                setCreating(false);
-                router.push(`/l/${l.id}`);
-              }}
-              onCancel={() => setCreating(false)}
-            />
-          )}
-        </>
+      {open && folder.lists.map((list) => (
+        <ListItemRow key={list.id} list={list} depth={2} />
+      ))}
+      {creating && (
+        <CreateListDialog
+          spaceId={folder.spaceId}
+          folderId={folder.id}
+          onCreated={(id) => {
+            setCreating(false);
+            router.push(`/l/${id}`);
+          }}
+          onClose={() => setCreating(false)}
+        />
       )}
     </div>
   );
@@ -493,9 +489,10 @@ function ListItemRow({ list, depth }: { list: ListNode & { spaceId?: string }; d
       )}
       style={{ paddingLeft: depth * 14 + 8 }}
     >
-      <ListIcon
+      <ListKindGlyph
+        kind={list.kind}
         className={cn("h-4 w-4 shrink-0", active ? "text-cu-purple" : "text-cu-text-secondary")}
-        style={list.color && !active ? { color: list.color } : undefined}
+        color={!active ? list.color : null}
       />
       <span className="truncate">{list.name}</span>
       <span className="ml-auto flex items-center gap-1">

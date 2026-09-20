@@ -2,7 +2,6 @@
 
 import { useState, type SyntheticEvent } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { ChartNoAxesGantt, ClipboardList, FolderPlus, LayoutDashboard, List as ListIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSpaceOverview, useUpdateFolder } from "@/lib/hooks";
@@ -99,7 +98,7 @@ function FolderCard({
       <div className="mt-2 flex flex-wrap items-center gap-2" onClick={stopNav} onPointerDown={stopNav}>
         <DateControl value={folder.startAt} onChange={onStart} done={allDone} placeholder={t("overview.setStart")}>
           {folder.startAt ? (
-            <DueDate date={folder.startAt} done={allDone} />
+            <DueDate date={folder.startAt} tone="date" />
           ) : (
             <span className="text-[12px] text-cu-text-tertiary">{t("overview.setStart")}</span>
           )}
@@ -107,7 +106,7 @@ function FolderCard({
         <span className="text-[11px] text-cu-text-tertiary">–</span>
         <DateControl value={folder.targetLaunchAt} onChange={onEnd} done={allDone} placeholder={t("overview.setEnd")}>
           {folder.targetLaunchAt ? (
-            <DueDate date={folder.targetLaunchAt} done={allDone} />
+            <DueDate date={folder.targetLaunchAt} done={allDone} tone="due" />
           ) : (
             <span className="text-[12px] text-cu-text-tertiary">{t("overview.setEnd")}</span>
           )}
@@ -175,13 +174,34 @@ function ListLinks({ lists }: { lists: SpaceOverview["lists"] }) {
   );
 }
 
-export function SpaceOverviewPage({ spaceId }: { spaceId: string }) {
-  const folderId = useSearchParams().get("folder");
+export type SpaceOverviewTab = "overview" | "gantt";
+
+export function SpaceOverviewPage({
+  spaceId,
+  folderId,
+  hideChrome = false,
+  hideTabs = false,
+  tab: tabProp,
+  onTabChange,
+}: {
+  spaceId: string;
+  folderId?: string | null;
+  hideChrome?: boolean;
+  hideTabs?: boolean;
+  tab?: SpaceOverviewTab;
+  onTabChange?: (tab: SpaceOverviewTab) => void;
+}) {
   const { data, isLoading, error } = useSpaceOverview(spaceId, folderId);
   const { workspace } = useWorkspace();
   const updateFolder = useUpdateFolder();
   const t = useT();
-  const [tab, setTab] = useState<"overview" | "gantt">("overview");
+  const [internalTab, setInternalTab] = useState<SpaceOverviewTab>("overview");
+  const tab = tabProp ?? internalTab;
+
+  function setTab(next: SpaceOverviewTab) {
+    onTabChange?.(next);
+    if (tabProp === undefined) setInternalTab(next);
+  }
 
   if (isLoading && !data) {
     return <div className="flex h-full items-center justify-center text-sm text-cu-text-secondary">{t("common.loading")}</div>;
@@ -207,72 +227,79 @@ export function SpaceOverviewPage({ spaceId }: { spaceId: string }) {
 
   return (
     <div className="flex h-full min-w-0 flex-col overflow-hidden">
-      <div className="flex items-center gap-2 px-4 pt-3">
-        <span className="flex items-center gap-1.5 text-[13px] text-cu-text-secondary">
-          <span
-            className="flex h-4 w-4 items-center justify-center rounded text-[10px] font-bold text-white"
-            style={{ backgroundColor: data.space.color }}
-          >
-            {data.space.icon ?? data.space.name[0]}
-          </span>
-          <Link href={`/s/${data.space.id}`} className="hover:text-cu-text">
-            {data.space.name}
-          </Link>
-          {focus && (
-            <>
-              <span className="text-cu-text-tertiary">/</span>
-              <span className="text-cu-text">{focus.name}</span>
-            </>
-          )}
-        </span>
-      </div>
+      {!hideChrome && (
+        <>
+          <div className="flex items-center gap-2 px-4 pt-3">
+            <span className="flex items-center gap-1.5 text-[13px] text-cu-text-secondary">
+              <span
+                className="flex h-4 w-4 items-center justify-center rounded text-[10px] font-bold text-white"
+                style={{ backgroundColor: data.space.color }}
+              >
+                {data.space.icon ?? data.space.name[0]}
+              </span>
+              <Link href={`/s/${data.space.id}`} className="hover:text-cu-text">
+                {data.space.name}
+              </Link>
+              {focus && (
+                <>
+                  <span className="text-cu-text-tertiary">/</span>
+                  <span className="text-cu-text">{focus.name}</span>
+                </>
+              )}
+            </span>
+          </div>
 
-      <div className="flex flex-wrap items-center gap-2 px-4 pt-1">
-        <h1 className="text-lg font-semibold text-cu-text">{focus ? focus.name : data.space.name}</h1>
-        {focus && (
-          <>
-            <StatusControl
-              current={focus.status}
-              statuses={statuses}
-              variant="badge"
-              onChange={(statusId) => patchFolder(focus.id, { statusId })}
-            />
-            <DateControl
-              value={focus.startAt}
-              onChange={(d) => patchFolder(focus.id, { startAt: d ? ymd(d) : null })}
-              placeholder={t("overview.setStart")}
-            />
-            <span className="text-[12px] text-cu-text-tertiary">–</span>
-            <DateControl
-              value={focus.targetLaunchAt}
-              onChange={(d) => patchFolder(focus.id, { targetLaunchAt: d ? ymd(d) : null })}
-              placeholder={t("overview.setEnd")}
-            />
-          </>
-        )}
-      </div>
-
-      <div className="mt-2 flex items-center gap-0.5 border-b border-cu-border px-3">
-        {(
-          [
-            ["overview", t("overview.title"), <LayoutDashboard key="o" className="h-4 w-4" />],
-            ["gantt", t("overview.gantt"), <ChartNoAxesGantt key="g" className="h-4 w-4" />],
-          ] as const
-        ).map(([id, label, icon]) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setTab(id)}
-            className={cn(
-              "flex items-center gap-1.5 border-b-2 px-3 py-2 text-[13px] transition-colors",
-              tab === id ? "border-cu-purple font-medium text-cu-text" : "border-transparent text-cu-text-secondary hover:text-cu-text",
+          <div className="flex flex-wrap items-center gap-2 px-4 pt-1">
+            <h1 className="text-lg font-semibold text-cu-text">{focus ? focus.name : data.space.name}</h1>
+            {focus && (
+              <>
+                <StatusControl
+                  current={focus.status}
+                  statuses={statuses}
+                  variant="badge"
+                  onChange={(statusId) => patchFolder(focus.id, { statusId })}
+                />
+                <DateControl
+                  value={focus.startAt}
+                  onChange={(d) => patchFolder(focus.id, { startAt: d ? ymd(d) : null })}
+                  placeholder={t("overview.setStart")}
+                />
+                <span className="text-[12px] text-cu-text-tertiary">–</span>
+                <DateControl
+                  value={focus.targetLaunchAt}
+                  onChange={(d) => patchFolder(focus.id, { targetLaunchAt: d ? ymd(d) : null })}
+                  tone="due"
+                  placeholder={t("overview.setEnd")}
+                />
+              </>
             )}
-          >
-            {icon}
-            {label}
-          </button>
-        ))}
-      </div>
+          </div>
+        </>
+      )}
+
+      {!hideTabs && (
+        <div className={cn("flex items-center gap-0.5 border-b border-cu-border px-3", hideChrome ? "mt-0" : "mt-2")}>
+          {(
+            [
+              ["overview", t("overview.title"), <LayoutDashboard key="o" className="h-4 w-4" />],
+              ["gantt", t("overview.gantt"), <ChartNoAxesGantt key="g" className="h-4 w-4" />],
+            ] as const
+          ).map(([id, label, icon]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setTab(id)}
+              className={cn(
+                "flex items-center gap-1.5 border-b-2 px-3 py-2 text-[13px] transition-colors",
+                tab === id ? "border-cu-purple font-medium text-cu-text" : "border-transparent text-cu-text-secondary hover:text-cu-text",
+              )}
+            >
+              {icon}
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {tab === "overview" ? (
         <div className="min-w-0 flex-1 overflow-auto p-4">

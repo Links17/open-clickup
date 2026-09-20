@@ -44,21 +44,73 @@ export function calendarDaysBetween(from: Date | string, to: Date | string) {
   );
 }
 
+/**
+ * Base `是否延期` (product task tables):
+ * empty when no 任务执行人 or no 预计完成日期;
+ * 🚨 已延期 when open and today > due, or 实际完成时间 > due;
+ * otherwise ✅ 正常.
+ * `进展 != 已完成` is name-based — 已取消 / 已停滞 still count as open.
+ */
+export type DelayStatus = "delayed" | "ok" | null;
+
+/** Base treats only 进展=已完成 as done; 已取消/已停滞 stay open. Other names fall back to DONE type. */
+function isBaseDone(statusName?: string | null, statusType?: string) {
+  if (statusName === "已完成") return true;
+  if (statusName === "已取消" || statusName === "已停滞") return false;
+  return statusType === "DONE";
+}
+
+export function delayStatus(input: {
+  dueDate: Date | string | null;
+  statusName?: string | null;
+  statusType?: string;
+  completedAt?: Date | string | null;
+  hasAssignee?: boolean;
+  now?: Date;
+}): DelayStatus {
+  if (!input.dueDate) return null;
+  if (input.hasAssignee === false) return null;
+  const now = input.now ?? new Date();
+  const due = startOfLocalDay(new Date(input.dueDate));
+  const today = startOfLocalDay(now);
+  const done = isBaseDone(input.statusName, input.statusType);
+  const openOverdue = !done && due.getTime() < today.getTime();
+  const completedLate =
+    input.completedAt != null &&
+    startOfLocalDay(new Date(input.completedAt)).getTime() > due.getTime();
+  if (openOverdue || completedLate) return "delayed";
+  return "ok";
+}
+
+export function taskDelayStatus(
+  task: {
+    dueDate: Date | string | null;
+    completedAt?: Date | string | null;
+    status: { name: string; type?: string };
+    assignees: unknown[];
+  },
+  now?: Date,
+): DelayStatus {
+  return delayStatus({
+    dueDate: task.dueDate,
+    statusName: task.status.name,
+    statusType: task.status.type,
+    completedAt: task.completedAt,
+    hasAssignee: task.assignees.length > 0,
+    now,
+  });
+}
+
 export function computeDelayed(input: {
   dueDate: Date | string | null;
   statusType: string;
+  statusName?: string | null;
   completedAt?: Date | string | null;
   previouslyDelayed?: boolean;
+  hasAssignee?: boolean;
   now?: Date;
 }) {
-  if (!input.dueDate) return false;
-  const now = input.now ?? new Date();
-  const due = startOfLocalDay(new Date(input.dueDate));
-  if (isCompleteType(input.statusType)) {
-    const finish = startOfLocalDay(new Date(input.completedAt ?? now));
-    return Boolean(input.previouslyDelayed) || finish > due;
-  }
-  return due < startOfLocalDay(now);
+  return delayStatus(input) === "delayed";
 }
 
 export function isCurrentlyOverdue(input: {

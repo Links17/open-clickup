@@ -62,7 +62,7 @@ describe("hoursScheduleKpis", () => {
           delayed: true,
         },
         {
-          dueDate: "2026-09-12",
+          dueDate: "2026-09-20",
           status: { type: "CLOSED" },
           completedAt: "2026-09-12",
         },

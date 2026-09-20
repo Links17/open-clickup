@@ -12,7 +12,19 @@
     "db:studio": "prisma studio",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "modules:robotics": "tsx scripts/rebuild-robotics-modules.ts",
+    "modules:robotics:dev": "tsx scripts/remount-robotics-dev-tasks.ts",
+    "modules:vibe": "tsx scripts/rebuild-vibe-modules.ts",
+    "modules:hmi": "tsx scripts/rebuild-hmi-modules.ts",
+    "modules:meshmsg": "tsx scripts/rebuild-meshmsg-modules.ts",
+    "modules:voice": "tsx scripts/rebuild-voice-modules.ts",
+    "modules:centers": "tsx scripts/rebuild-common-centers.ts",
+    "hours:sync-completed": "tsx scripts/sync-completed-at-from-base.ts",
+    "hours:backfill-estimates": "tsx scripts/backfill-time-estimates.ts",
+    "hours:audit-ledger": "tsx scripts/audit-hours-ledger.ts",
+    "hours:spread-person": "tsx scripts/spread-person-hours.ts",
+    "hours:spread-hmi-versions": "tsx scripts/spread-hmi-versions.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -29,6 +41,8 @@
     "@radix-ui/react-tabs": "^1.1.14",
     "@radix-ui/react-tooltip": "^1.2.9",
     "@tanstack/react-query": "^5.101.0",
+    "@tiptap/extension-image": "^3.26.0",
+    "@tiptap/extension-link": "^3.26.0",
     "@tiptap/extension-mention": "^3.26.0",
     "@tiptap/extension-placeholder": "^3.26.0",
     "@tiptap/pm": "^3.26.0",
@@ -74,5 +88,6 @@
       "sharp",
       "unrs-resolver"
     ]
-  }
+  },
+  "packageManager": "pnpm@10.24.0+sha512.01ff8ae71b4419903b65c60fb2dc9d34cf8bb6e06d03bde112ef38f7a34d6904c424ba66bea5cdcf12890230bf39f9580473140ed9c946fef328b6e5238a345a"
 }

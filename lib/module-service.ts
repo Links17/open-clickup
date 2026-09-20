@@ -5,6 +5,16 @@ import { attachLoggedRollup, rollupForTaskIds } from "@/lib/timesheet";
 import { wouldCreateCycle, buildModuleTree, flattenModuleTree, rollupModuleStats, subtreeIds } from "@/lib/modules";
 import { defaultModuleStatusId } from "@/lib/module-status-service";
 import { publish } from "@/lib/events";
+import {
+  defaultGradeForName,
+  isProductGrade,
+  type ProductGrade,
+} from "@/lib/product-grade";
+import {
+  defaultLifecycleForName,
+  isProductLifecycle,
+  type ProductLifecycle,
+} from "@/lib/product-lifecycle";
 
 export async function listModules(workspaceId: string) {
   return prisma.featureModule.findMany({
@@ -23,6 +33,8 @@ export async function createModule(input: {
   name: string;
   parentId?: string | null;
   productCode?: string | null;
+  grade?: ProductGrade | null;
+  lifecycle?: ProductLifecycle | null;
 }) {
   const parentId = input.parentId ?? null;
   if (parentId) {
@@ -42,6 +54,8 @@ export async function createModule(input: {
       statusId: await defaultModuleStatusId(input.workspaceId),
       name: input.name,
       productCode: parentId ? null : normalizeProductCode(input.productCode),
+      grade: parentId ? "C" : (input.grade ?? defaultGradeForName(input.name)),
+      lifecycle: parentId ? "ACTIVE" : (input.lifecycle ?? defaultLifecycleForName(input.name)),
       position: (last?.position ?? 0) + 1000,
     },
   });
@@ -52,7 +66,15 @@ export async function createModule(input: {
 export async function updateModule(
   moduleId: string,
   workspaceId: string,
-  patch: { name?: string; parentId?: string | null; position?: number; statusId?: string; productCode?: string | null },
+  patch: {
+    name?: string;
+    parentId?: string | null;
+    position?: number;
+    statusId?: string;
+    productCode?: string | null;
+    grade?: ProductGrade | null;
+    lifecycle?: ProductLifecycle | null;
+  },
 ) {
   const existing = await prisma.featureModule.findUnique({ where: { id: moduleId } });
   if (!existing || existing.workspaceId !== workspaceId) {
@@ -65,6 +87,8 @@ export async function updateModule(
     position?: number;
     statusId?: string;
     productCode?: string | null;
+    grade?: ProductGrade;
+    lifecycle?: ProductLifecycle;
   } = {};
   if (patch.name !== undefined) data.name = patch.name;
   if (patch.position !== undefined) data.position = patch.position;
@@ -83,6 +107,24 @@ export async function updateModule(
     data.productCode = normalizeProductCode(patch.productCode);
   }
 
+  if (patch.grade !== undefined) {
+    const nextParent = patch.parentId !== undefined ? patch.parentId : existing.parentId;
+    if (nextParent) throw new ApiError(400, "Only products can have a grade");
+    if (patch.grade != null && !isProductGrade(patch.grade)) {
+      throw new ApiError(400, "Invalid product grade");
+    }
+    data.grade = patch.grade ?? "C";
+  }
+
+  if (patch.lifecycle !== undefined) {
+    const nextParent = patch.parentId !== undefined ? patch.parentId : existing.parentId;
+    if (nextParent) throw new ApiError(400, "Only products can have a lifecycle");
+    if (patch.lifecycle != null && !isProductLifecycle(patch.lifecycle)) {
+      throw new ApiError(400, "Invalid product lifecycle");
+    }
+    data.lifecycle = patch.lifecycle ?? "ACTIVE";
+  }
+
   if (patch.parentId !== undefined) {
     const parentId = patch.parentId;
     if (parentId) {
@@ -91,6 +133,8 @@ export async function updateModule(
         throw new ApiError(400, "Parent module not found in this workspace.");
       }
       data.productCode = null;
+      data.grade = "C";
+      data.lifecycle = "ACTIVE";
     }
     const siblings = await prisma.featureModule.findMany({
       where: { workspaceId },

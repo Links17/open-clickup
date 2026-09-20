@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { ApiError } from "@/lib/api-helpers";
+import { mergeUserInto } from "@/lib/merge-user";
 import { colorFromString } from "@/lib/utils";
 
 export type FeishuProfile = {
@@ -36,6 +37,22 @@ export function feishuAuthorizeUrl(state: string) {
   return url.toString();
 }
 
+async function bindExistingUser(userId: string, profile: FeishuProfile) {
+  const current = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+  const nextEmail =
+    profile.email && current.email.endsWith("@feishu.local")
+      ? await pickEmail(profile.openId, profile.email)
+      : undefined;
+  return prisma.user.update({
+    where: { id: userId },
+    data: {
+      feishuOpenId: profile.openId,
+      avatarUrl: profile.avatarUrl || current.avatarUrl,
+      ...(nextEmail && nextEmail !== current.email ? { email: nextEmail } : {}),
+    },
+  });
+}
+
 async function pickEmail(openId: string, email?: string | null) {
   const raw = email?.trim().toLowerCase();
   if (raw) {
@@ -67,37 +84,48 @@ export async function completeFeishuLogin(profile: FeishuProfile) {
   if (!profile.openId) throw new ApiError(400, "Missing Feishu open_id");
 
   const role = workspaceRoleFor(profile);
-  let user = await prisma.user.findUnique({ where: { feishuOpenId: profile.openId } });
-  if (!user) {
+  const displayName = profile.name.trim() || "Feishu User";
+  const byOpenId = await prisma.user.findUnique({ where: { feishuOpenId: profile.openId } });
+  const named = displayName
+    ? await prisma.user.findMany({ where: { name: displayName }, orderBy: { createdAt: "asc" } })
+    : [];
+
+  let user;
+  if (named.length > 0) {
+    const keep = named[0];
+    const extraIds = new Set(named.slice(1).map((u) => u.id));
+    if (byOpenId && byOpenId.id !== keep.id) extraIds.add(byOpenId.id);
+    for (const extraId of extraIds) {
+      await mergeUserInto(keep.id, extraId);
+    }
+    user = await bindExistingUser(keep.id, profile);
+  } else if (byOpenId) {
+    user = await prisma.user.update({
+      where: { id: byOpenId.id },
+      data: {
+        name: displayName,
+        avatarUrl: profile.avatarUrl || byOpenId.avatarUrl,
+      },
+    });
+  } else {
     user = await prisma.user.create({
       data: {
         feishuOpenId: profile.openId,
-        name: profile.name.trim() || "Feishu User",
+        name: displayName,
         email: await pickEmail(profile.openId, profile.email),
         avatarUrl: profile.avatarUrl || null,
         color: colorFromString(profile.openId),
       },
     });
-    const workspace = await prisma.workspace.findFirst({ orderBy: { createdAt: "asc" } });
-    if (workspace) {
-      await prisma.workspaceMember.create({
-        data: { workspaceId: workspace.id, userId: user.id, role },
-      });
-    }
-  } else {
-    user = await prisma.user.update({
-      where: { id: user.id },
-      data: {
-        name: profile.name.trim() || user.name,
-        avatarUrl: profile.avatarUrl || user.avatarUrl,
-      },
+  }
+
+  const workspace = await prisma.workspace.findFirst({ orderBy: { createdAt: "asc" } });
+  if (workspace) {
+    await prisma.workspaceMember.upsert({
+      where: { workspaceId_userId: { workspaceId: workspace.id, userId: user.id } },
+      create: { workspaceId: workspace.id, userId: user.id, role },
+      update: role === "OWNER" ? { role: "OWNER" } : {},
     });
-    if (role === "OWNER") {
-      await prisma.workspaceMember.updateMany({
-        where: { userId: user.id },
-        data: { role: "OWNER" },
-      });
-    }
   }
 
   return user;

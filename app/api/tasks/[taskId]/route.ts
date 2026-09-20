@@ -16,6 +16,7 @@ const patchSchema = z.object({
   position: z.number().optional(),
   startDate: z.string().datetime().nullish(),
   dueDate: z.string().datetime().nullish(),
+  completedAt: z.string().datetime().nullish(),
   timeEstimate: z.number().int().nullish(),
   recurrence: z.enum(["DAILY", "WEEKDAYS", "WEEKLY", "BIWEEKLY", "MONTHLY"]).nullish(),
   archived: z.boolean().optional(),

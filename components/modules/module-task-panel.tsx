@@ -12,6 +12,8 @@ import type { MyTask } from "@/lib/hooks";
 import type { Priority, StatusType } from "@/lib/enums";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n";
+import { usePersistedWidth } from "@/lib/use-persisted-width";
+import { WidthDragEdge } from "@/components/ui/width-drag-edge";
 
 export function ModuleTaskPanel({
   moduleId,
@@ -29,9 +31,19 @@ export function ModuleTaskPanel({
   });
   const title = modulePath(modules, moduleId) || t("modules.module");
   const tasks = data?.tasks ?? [];
+  const [panelW, setPanelW] = usePersistedWidth("csg-pm-module-panel-w", 360, 260, 640);
 
   return (
-    <aside className="flex h-full w-[360px] shrink-0 flex-col border-l border-cu-border bg-cu-panel">
+    <aside
+      className="relative flex h-full shrink-0 flex-col border-l border-cu-border bg-cu-panel"
+      style={{ width: panelW }}
+    >
+      <WidthDragEdge
+        width={panelW}
+        onWidth={setPanelW}
+        edge="left"
+        title={t("nav.resizeSidebar")}
+      />
       <div className="flex items-start justify-between gap-2 border-b border-cu-border px-4 py-3">
         <div className="min-w-0">
           <p className="truncate text-[14px] font-semibold text-cu-text">{title}</p>
@@ -62,14 +74,14 @@ export function ModuleTaskPanel({
 function ModuleTaskRow({ task }: { task: MyTask }) {
   const router = useRouter();
   const { dateLocale } = useI18n();
-  const done = task.status.type === "DONE" || task.status.type === "CLOSED";
+  const cancelled = task.status.name === "已取消";
   return (
     <button
       onClick={() => router.push(`/l/${task.listId}?task=${task.id}`)}
       className="flex w-full items-center gap-2.5 border-b border-cu-border px-3 py-2 text-left last:border-0 hover:bg-cu-hover"
     >
       <StatusCircle status={{ color: task.status.color, type: task.status.type as StatusType }} size={15} />
-      <span className={cn("min-w-0 flex-1 truncate text-[13px]", done ? "text-cu-text-tertiary line-through" : "text-cu-text")}>
+      <span className={cn("min-w-0 flex-1 truncate text-[13px]", cancelled ? "text-cu-text-tertiary line-through" : "text-cu-text")}>
         {task.name}
       </span>
       {task.priority && <PriorityFlag priority={task.priority as Priority} />}

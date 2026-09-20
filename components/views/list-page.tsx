@@ -13,6 +13,7 @@ import {
   Ellipsis,
   Star,
   ClipboardList,
+  FileText,
   SearchX,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -29,7 +30,9 @@ import { BoardView } from "@/components/views/board-view";
 import { CalendarView } from "@/components/views/calendar-view";
 import { GanttView } from "@/components/views/gantt-view";
 import { TableView } from "@/components/views/table-view";
+import { PlanningView } from "@/components/views/planning-view";
 import { TaskModal } from "@/components/task/task-modal";
+import { isPlanningListKind } from "@/lib/list-kind";
 import { StatusManager } from "@/components/status/status-manager";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { displayLabel, useT } from "@/lib/i18n";
@@ -72,6 +75,7 @@ export function ListPage({ listId }: { listId: string }) {
   const searchParams = useSearchParams();
   const taskParam = searchParams.get("task");
   const [activeViewId, setActiveViewId] = useState<string | null>(null);
+  const [planningDocId, setPlanningDocId] = useState<string | null>(null);
   const [openStack, setOpenStack] = useState<string[]>([]);
   const [statusMgr, setStatusMgr] = useState(false);
   const [templatePicker, setTemplatePicker] = useState(false);
@@ -105,8 +109,23 @@ export function ListPage({ listId }: { listId: string }) {
 
   // open the task modal when navigated with ?task=ID (e.g. from command palette)
   useEffect(() => {
-    if (taskParam) setOpenStack(openTaskStack(taskParam));
-  }, [taskParam]);
+    if (!taskParam || !data) return;
+    if (isPlanningListKind(data.list.kind)) {
+      setPlanningDocId(taskParam);
+      return;
+    }
+    setOpenStack(openTaskStack(taskParam));
+  }, [taskParam, data]);
+
+  useEffect(() => {
+    if (!data || !isPlanningListKind(data.list.kind)) return;
+    const ids = data.tasks.map((t) => t.id);
+    setPlanningDocId((cur) => {
+      if (taskParam && ids.includes(taskParam)) return taskParam;
+      if (cur && ids.includes(cur)) return cur;
+      return ids[0] ?? null;
+    });
+  }, [data, taskParam]);
 
   function openTask(id: string, parentId?: string) {
     setOpenStack(openTaskStack(id, parentId));
@@ -124,12 +143,14 @@ export function ListPage({ listId }: { listId: string }) {
 
   async function addTask() {
     if (!data) return;
+    const planning = isPlanningListKind(data.list.kind);
     const task = await create.mutateAsync({
       listId,
-      name: t("list.newTask"),
+      name: planning ? t("list.newDoc") : t("list.newTask"),
       statusId: data.list.statuses[0]?.id,
     });
-    setOpenStack(openTaskStack(task.id));
+    if (planning) setPlanningDocId(task.id);
+    else setOpenStack(openTaskStack(task.id));
   }
 
   // global "c" keyboard shortcut → create a task in this list
@@ -149,6 +170,7 @@ export function ListPage({ listId }: { listId: string }) {
     );
 
   const { list } = data;
+  const isPlanning = isPlanningListKind(list.kind);
 
   return (
     <div className="flex h-full flex-col">
@@ -192,41 +214,50 @@ export function ListPage({ listId }: { listId: string }) {
               >
                 {t("status.editStatuses")}
               </DropdownMenu.Item>
-              <DropdownMenu.Item
-                onSelect={() => setTemplatePicker(true)}
-                className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-[13px] outline-none hover:bg-cu-hover"
-              >
-                {t("list.newFromTemplate")}
-              </DropdownMenu.Item>
+              {!isPlanning && (
+                <DropdownMenu.Item
+                  onSelect={() => setTemplatePicker(true)}
+                  className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-[13px] outline-none hover:bg-cu-hover"
+                >
+                  {t("list.newFromTemplate")}
+                </DropdownMenu.Item>
+              )}
             </DropdownMenu.Content>
           </DropdownMenu.Portal>
         </DropdownMenu.Root>
       </div>
 
-      {/* view tabs */}
       <div className="flex items-center justify-between border-b border-cu-border px-3">
-        <div className="flex items-center gap-0.5">
-          {list.views.map((v) => (
-            <button
-              key={v.id}
-              onClick={() => selectView(v)}
-              className={cn(
-                "flex items-center gap-1.5 border-b-2 px-3 py-2 text-[13px] transition-colors",
-                activeView?.id === v.id
-                  ? "border-cu-purple font-medium text-cu-text"
-                  : "border-transparent text-cu-text-secondary hover:text-cu-text",
-              )}
-            >
-              {VIEW_ICON[v.type]}
-              {displayLabel(t, v.name)}
-            </button>
-          ))}
-        </div>
+        {isPlanning ? (
+          <div className="px-3 py-2 text-[13px] text-cu-text-secondary">{t("nav.hintPLANNING")}</div>
+        ) : (
+          <div className="flex items-center gap-0.5">
+            {list.views.map((v) => (
+              <button
+                key={v.id}
+                onClick={() => selectView(v)}
+                className={cn(
+                  "flex items-center gap-1.5 border-b-2 px-3 py-2 text-[13px] transition-colors",
+                  activeView?.id === v.id
+                    ? "border-cu-purple font-medium text-cu-text"
+                    : "border-transparent text-cu-text-secondary hover:text-cu-text",
+                )}
+              >
+                {VIEW_ICON[v.type]}
+                {displayLabel(t, v.name)}
+              </button>
+            ))}
+          </div>
+        )}
 
         <div className="flex items-center gap-1 text-cu-text-secondary">
-          <GroupMenu state={vs} onChange={updateVs} />
-          <FilterMenu state={vs} onChange={updateVs} tasks={data.tasks} />
-          <SortMenu state={vs} onChange={updateVs} />
+          {!isPlanning && (
+            <>
+              <GroupMenu state={vs} onChange={updateVs} />
+              <FilterMenu state={vs} onChange={updateVs} tasks={data.tasks} />
+              <SortMenu state={vs} onChange={updateVs} listKind={list.kind} />
+            </>
+          )}
           <button
             onClick={() => window.dispatchEvent(new Event("open-command-palette"))}
             className="rounded p-1.5 hover:bg-cu-hover"
@@ -238,13 +269,35 @@ export function ListPage({ listId }: { listId: string }) {
             onClick={addTask}
             className="ml-1 flex items-center gap-1 rounded bg-cu-purple px-2.5 py-1.5 text-[13px] font-medium text-white hover:bg-cu-purple-dark"
           >
-            <Plus className="h-4 w-4" /> {t("list.addTask")}
+            <Plus className="h-4 w-4" /> {isPlanning ? t("list.addDoc") : t("list.addTask")}
           </button>
         </div>
       </div>
 
-      {/* active view */}
-      {shownData && shownData.tasks.length === 0 ? (
+      {isPlanning ? (
+        data.tasks.length === 0 ? (
+          <EmptyState
+            icon={<FileText className="h-6 w-6" />}
+            title={t("list.emptyPlanningTitle")}
+            subtitle={t("list.emptyPlanningHint")}
+            action={
+              <button
+                onClick={addTask}
+                className="flex items-center gap-1 rounded-md bg-cu-purple px-3 py-1.5 text-[13px] font-medium text-white hover:bg-cu-purple-dark"
+              >
+                <Plus className="h-4 w-4" /> {t("list.addDoc")}
+              </button>
+            }
+          />
+        ) : planningDocId ? (
+          <PlanningView
+            listId={listId}
+            tasks={data.tasks}
+            selectedId={planningDocId}
+            onSelect={setPlanningDocId}
+          />
+        ) : null
+      ) : shownData && shownData.tasks.length === 0 ? (
         data.tasks.length === 0 ? (
           <EmptyState
             icon={<ClipboardList className="h-6 w-6" />}
@@ -276,7 +329,7 @@ export function ListPage({ listId }: { listId: string }) {
         </>
       )}
 
-      {openStack.length > 0 && (
+      {!isPlanning && openStack.length > 0 && (
         <TaskModal stack={openStack} listId={listId} onClose={closeTask} onStackChange={setOpenStack} />
       )}
       {statusMgr && (

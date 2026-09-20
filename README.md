@@ -81,9 +81,9 @@ helm upgrade --install csg-pm ./charts/csg-pm -n csg-pm \
   -f ./charts/csg-pm/values-secret.yaml
 ```
 
-默认网关域名：`iteam-test-csg-pm.seeed.cc`（Istio ingress `192.168.201.128`）。改域名时同步 `istio.gateway.hosts` 和飞书回调：
+默认网关域名：`iteam-pm.seeed.cn`（Istio ingress `192.168.201.128`）。改域名时同步 `istio.gateway.hosts` 和飞书回调：
 
-`http://<host>/api/auth/feishu/callback`
+`https://<host>/api/auth/feishu/callback`
 
 健康检查：`GET /api/health`（库通返回 200）。
 
@@ -91,7 +91,7 @@ helm upgrade --install csg-pm ./charts/csg-pm -n csg-pm \
 
 ## 功能
 
-工作区 → Space → Folder → List → Task。列表 / 看板 / 日历 / 甘特 / 表格；模块与工时；飞书 SSO；R2 附件。
+工作区 → Space → Folder → List → Task。列表 / 看板 / 日历 / 甘特 / 表格；项目与工时；飞书 SSO；R2 附件。
 
 工作区名称：**CSG-IOT**。
 

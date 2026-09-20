@@ -111,7 +111,7 @@ function utcDay(isoDate: string): number {
   return parseWorkDate(isoDate).getUTCDay(); // 0 Sun … 6 Sat
 }
 
-function isWeekday(isoDate: string): boolean {
+export function isWeekday(isoDate: string): boolean {
   const day = utcDay(isoDate);
   return day !== 0 && day !== 6;
 }

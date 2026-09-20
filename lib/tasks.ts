@@ -1,11 +1,13 @@
 import { prisma } from "@/lib/db";
 import { Priority, Prisma } from "@/lib/generated/prisma/client";
-import { taskInclude } from "@/lib/queries";
+import { taskCardInclude } from "@/lib/queries";
 import { publish } from "@/lib/events";
 import { createNotifications } from "@/lib/notifications";
 import { nextOccurrence, type Recurrence } from "@/lib/recurrence";
 import { isCompleteType } from "@/lib/status";
-import { computeDelayed } from "@/lib/overview-stats";
+import { delayStatus } from "@/lib/overview-stats";
+import { isEffortListKind, isPlanningListKind } from "@/lib/list-kind";
+import { ApiError } from "@/lib/api-helpers";
 
 export async function createTask(input: {
   listId: string;
@@ -16,6 +18,13 @@ export async function createTask(input: {
   assigneeIds?: string[];
   createdById?: string;
 }) {
+  if (input.parentId) {
+    const list = await prisma.list.findUnique({ where: { id: input.listId }, select: { kind: true } });
+    if (isPlanningListKind(list?.kind)) {
+      throw new ApiError(400, "Planning items cannot have subtasks.");
+    }
+  }
+
   // resolve status (default = first status of the list)
   let statusId = input.statusId;
   if (!statusId) {
@@ -47,15 +56,26 @@ export async function createTask(input: {
         ? { create: input.assigneeIds.map((userId) => ({ userId })) }
         : undefined,
     },
-    include: taskInclude,
+    include: taskCardInclude,
   });
 
   await prisma.activity.create({
     data: { taskId: task.id, userId: input.createdById, type: "created", data: {} },
   });
 
-  publish({ type: "list", listId: input.listId });
+  publish({ type: "list", listId: input.listId, taskId: task.id, actorId: input.createdById, effort: true });
   return task;
+}
+
+export async function assertPlanningAllowsTaskBreakdown(taskId: string) {
+  const task = await prisma.task.findUnique({
+    where: { id: taskId },
+    select: { list: { select: { kind: true } } },
+  });
+  if (!task) throw new ApiError(404, "Task not found");
+  if (isPlanningListKind(task.list.kind)) {
+    throw new ApiError(400, "Planning items do not support this.");
+  }
 }
 
 export type TaskPatch = {
@@ -66,6 +86,7 @@ export type TaskPatch = {
   position?: number;
   startDate?: string | null;
   dueDate?: string | null;
+  completedAt?: string | null;
   timeEstimate?: number | null;
   recurrence?: string | null;
   archived?: boolean;
@@ -75,10 +96,23 @@ export type TaskPatch = {
   watcherIds?: string[]; // full replacement set
 };
 
+function isEffortPatch(patch: TaskPatch): boolean {
+  return (
+    patch.statusId !== undefined ||
+    patch.startDate !== undefined ||
+    patch.dueDate !== undefined ||
+    patch.completedAt !== undefined ||
+    patch.timeEstimate !== undefined ||
+    patch.assigneeIds !== undefined ||
+    patch.archived !== undefined ||
+    patch.moduleId !== undefined
+  );
+}
+
 export async function updateTask(taskId: string, patch: TaskPatch, actorId?: string) {
   const existing = await prisma.task.findUnique({
     where: { id: taskId },
-    include: { assignees: true, tags: true, watchers: true, status: true },
+    include: { assignees: true, tags: true, watchers: true, status: true, list: { select: { kind: true } } },
   });
   if (!existing) throw new Error("Task not found");
 
@@ -87,13 +121,20 @@ export async function updateTask(taskId: string, patch: TaskPatch, actorId?: str
   if (patch.description !== undefined) data.description = patch.description;
   if (patch.priority !== undefined) data.priority = patch.priority;
   if (patch.position !== undefined) data.position = patch.position;
-  if (patch.timeEstimate !== undefined) data.timeEstimate = patch.timeEstimate;
+  if (patch.timeEstimate !== undefined) {
+    if (!isEffortListKind(existing.list.kind)) {
+      throw new ApiError(400, "This list does not record hours.");
+    }
+    data.timeEstimate = patch.timeEstimate;
+  }
   if (patch.recurrence !== undefined) data.recurrence = patch.recurrence || null;
   if (patch.archived !== undefined) data.archived = patch.archived;
   if (patch.startDate !== undefined)
     data.startDate = patch.startDate ? new Date(patch.startDate) : null;
   if (patch.dueDate !== undefined)
     data.dueDate = patch.dueDate ? new Date(patch.dueDate) : null;
+  if (patch.completedAt !== undefined)
+    data.completedAt = patch.completedAt ? new Date(patch.completedAt) : null;
   if (patch.moduleId !== undefined) data.moduleId = patch.moduleId;
 
   // collect activity-log entries for changes worth an audit trail
@@ -113,27 +154,39 @@ export async function updateTask(taskId: string, patch: TaskPatch, actorId?: str
   // status change → set completedAt + log
   let spawnRecurrence = false;
   let nextStatusType = existing.status.type;
+  let nextStatusName = existing.status.name;
   if (patch.statusId !== undefined && patch.statusId !== existing.statusId) {
     data.statusId = patch.statusId;
     const newStatus = await prisma.status.findUnique({ where: { id: patch.statusId } });
-    if (newStatus) nextStatusType = newStatus.type;
+    if (newStatus) {
+      nextStatusType = newStatus.type;
+      nextStatusName = newStatus.name;
+    }
     const nowComplete = isCompleteType(nextStatusType);
     const wasComplete = isCompleteType(existing.status.type);
     spawnRecurrence = nextStatusType === "DONE" && !wasComplete;
-    data.completedAt = nowComplete ? (existing.completedAt ?? new Date()) : null;
+    data.completedAt = nowComplete
+      ? (patch.completedAt ? new Date(patch.completedAt) : (existing.completedAt ?? new Date()))
+      : null;
     activityLog.push({ type: "status_changed", data: { fromId: existing.statusId, toId: patch.statusId } });
   }
 
   const nextDue = patch.dueDate !== undefined ? (patch.dueDate ? new Date(patch.dueDate) : null) : existing.dueDate;
-  const nextCompletedAt = isCompleteType(nextStatusType)
-    ? ((data.completedAt as Date | null | undefined) ?? existing.completedAt ?? new Date())
-    : null;
-  data.delayed = computeDelayed({
-    dueDate: nextDue,
-    statusType: nextStatusType,
-    completedAt: nextCompletedAt,
-    previouslyDelayed: existing.delayed,
-  });
+  const nextCompletedAt = "completedAt" in data
+    ? (data.completedAt as Date | null)
+    : isCompleteType(nextStatusType)
+      ? (existing.completedAt ?? new Date())
+      : existing.completedAt;
+  const nextHasAssignee =
+    patch.assigneeIds !== undefined ? patch.assigneeIds.length > 0 : existing.assignees.length > 0;
+  data.delayed =
+    delayStatus({
+      dueDate: nextDue,
+      statusName: nextStatusName,
+      statusType: nextStatusType,
+      completedAt: nextCompletedAt,
+      hasAssignee: nextHasAssignee,
+    }) === "delayed";
 
   // assignees full-set replacement
   let addedAssignees: string[] = [];
@@ -175,24 +228,38 @@ export async function updateTask(taskId: string, patch: TaskPatch, actorId?: str
     };
   }
 
-  const task = await prisma.task.update({
-    where: { id: taskId },
-    data,
-    include: taskInclude,
-  });
-
-  if (activityLog.length) {
-    await prisma.activity.createMany({
-      data: activityLog.map((a) => ({ taskId, userId: actorId, type: a.type, data: a.data as Prisma.InputJsonValue })),
-    });
-  }
+  const [task] = await prisma.$transaction([
+    prisma.task.update({
+      where: { id: taskId },
+      data,
+      include: taskCardInclude,
+    }),
+    ...(activityLog.length
+      ? [
+          prisma.activity.createMany({
+            data: activityLog.map((a) => ({
+              taskId,
+              userId: actorId,
+              type: a.type,
+              data: a.data as Prisma.InputJsonValue,
+            })),
+          }),
+        ]
+      : []),
+  ]);
 
   // completing a recurring task spawns the next occurrence
   if (spawnRecurrence && existing.recurrence) {
     await spawnNextOccurrence(existing, actorId);
   }
 
-  publish({ type: "list", listId: existing.listId });
+  publish({
+    type: "list",
+    listId: existing.listId,
+    taskId,
+    actorId,
+    effort: isEffortPatch(patch),
+  });
 
   if (addedAssignees.length && actorId) {
     await createNotifications({

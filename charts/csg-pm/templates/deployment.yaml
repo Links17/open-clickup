@@ -21,6 +21,9 @@ spec:
         {{- if .Values.secret.enabled }}
         checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
         {{- end }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
       labels:
         {{- include "csg-pm.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: app

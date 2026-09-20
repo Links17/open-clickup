@@ -7,6 +7,59 @@ const folderInclude = {
   status: { select: { id: true, name: true, color: true, type: true } },
 } as const;
 
+export function localYmd(d: Date) {
+  return d.toLocaleDateString("en-CA", { timeZone: "Asia/Shanghai" });
+}
+
+/** Version bar: earliest task start → latest task due. Skips 已取消. */
+export function folderScheduleFromTasks(
+  tasks: Array<{ startDate: Date | string | null; dueDate: Date | string | null; status: { name: string } }>,
+) {
+  let minStart: Date | null = null;
+  let maxDue: Date | null = null;
+  for (const task of tasks) {
+    if (task.status.name === "已取消") continue;
+    if (task.startDate) {
+      const start = new Date(task.startDate);
+      if (!minStart || start.getTime() < minStart.getTime()) minStart = start;
+    }
+    if (task.dueDate) {
+      const due = new Date(task.dueDate);
+      if (!maxDue || due.getTime() > maxDue.getTime()) maxDue = due;
+    }
+  }
+  return {
+    startAt: minStart ? localYmd(minStart) : null,
+    targetLaunchAt: maxDue ? localYmd(maxDue) : null,
+  };
+}
+
+export async function rollupFolderSchedule(folderId: string) {
+  const folder = await prisma.folder.findUnique({
+    where: { id: folderId },
+    select: { id: true },
+  });
+  if (!folder) throw new ApiError(404, "Folder not found");
+  const tasks = await prisma.task.findMany({
+    where: { list: { folderId }, archived: false, parentId: null },
+    select: { startDate: true, dueDate: true, status: { select: { name: true } } },
+  });
+  return updateFolder(folderId, folderScheduleFromTasks(tasks));
+}
+
+export async function rollupSpaceFolderSchedules(spaceId: string) {
+  const folders = await prisma.folder.findMany({
+    where: { spaceId },
+    select: { id: true },
+    orderBy: { position: "asc" },
+  });
+  const updated = [];
+  for (const folder of folders) {
+    updated.push(await rollupFolderSchedule(folder.id));
+  }
+  return updated;
+}
+
 export function parseFolderDate(value: string | Date | null | undefined): Date | null | undefined {
   if (value === undefined) return undefined;
   if (value === null || value === "") return null;

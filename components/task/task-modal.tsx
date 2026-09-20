@@ -36,8 +36,11 @@ import { EstimateControl } from "@/components/menus/estimate-control";
 import { RecurrenceControl } from "@/components/menus/recurrence-control";
 import { CustomFieldControl } from "@/components/views/custom-field-control";
 import { Avatar } from "@/components/ui/avatar";
+import { DelayBadge } from "@/components/ui/primitives";
 import { TagControl } from "@/components/menus/tag-control";
 import { ModuleControl } from "@/components/menus/module-control";
+import { isEffortListKind, isPlanningListKind } from "@/lib/list-kind";
+import { taskDelayStatus } from "@/lib/overview-stats";
 import { RichEditor, RichText } from "@/components/ui/rich-editor";
 import { Checklists } from "@/components/task/checklists";
 import { CommentReactions } from "@/components/task/comment-reactions";
@@ -183,12 +186,13 @@ function StackCrumb({
   );
 }
 
-function TaskPane({
+export function TaskPane({
   taskId,
   listId,
   variant,
   highlightId,
   closeMode = "none",
+  embedded = false,
   onClose,
   onOpenTask,
   onOpenRoot,
@@ -198,6 +202,7 @@ function TaskPane({
   variant: "full" | "peek";
   highlightId?: string;
   closeMode?: "dialog" | "pop" | "none";
+  embedded?: boolean;
   onClose?: () => void;
   onOpenTask: (id: string) => void;
   onOpenRoot?: (id: string) => void;
@@ -243,6 +248,9 @@ function TaskPane({
     return peek ? <div className="h-full animate-pulse bg-cu-hover/40" /> : <TaskModalSkeleton />;
   }
 
+  const showEffort = isEffortListKind(task.list.kind);
+  const isPlanning = isPlanningListKind(task.list.kind);
+
   const subtasks = (
     <section className={peek ? "mt-4" : "mt-6"}>
       <h3 className="mb-2 flex items-center gap-1.5 text-[13px] font-semibold text-cu-text-secondary">
@@ -285,11 +293,11 @@ function TaskPane({
           variant="badge"
           onChange={(statusId) => update.mutate({ statusId })}
         />
-        {!peek && (
+        {!peek && !embedded && (
           <span className="truncate text-[13px] text-cu-text-tertiary">{t("task.inList", { name: task.list.name })}</span>
         )}
         <div className="ml-auto flex items-center gap-1">
-          {!peek && (
+          {!peek && !embedded && (
             <TaskMenu taskId={taskId} defaultName={task.name} listId={listId} onOpenTask={onOpenRoot ?? onOpenTask} />
           )}
           {closeMode === "dialog" && (
@@ -313,7 +321,7 @@ function TaskPane({
       {peek ? (
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4">
           <TitleField taskId={taskId} value={task.name} compact onSave={(name) => update.mutate({ name })} />
-          {subtasks}
+          {!isPlanning && subtasks}
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
@@ -332,29 +340,33 @@ function TaskPane({
               />
             </div>
 
-            {subtasks}
+            {!isPlanning && subtasks}
 
-            <Checklists taskId={taskId} checklists={task.checklists} onChange={invalidate} />
+            {!isPlanning && <Checklists taskId={taskId} checklists={task.checklists} onChange={invalidate} />}
 
             <Attachments taskId={taskId} attachments={task.attachments} onChange={invalidate} />
 
-            <TimeTracking
-              taskId={taskId}
-              currentUserId={currentUser.id}
-              timeEstimate={task.timeEstimate}
-              entries={task.timeEntries}
-              subtreeEntries={task.subtreeEntries}
-              loggedTotal={task.loggedTotal}
-              loggedByUser={task.loggedByUser}
-              onChange={invalidate}
-            />
+            {showEffort && (
+              <TimeTracking
+                taskId={taskId}
+                currentUserId={currentUser.id}
+                timeEstimate={task.timeEstimate}
+                entries={task.timeEntries}
+                subtreeEntries={task.subtreeEntries}
+                loggedTotal={task.loggedTotal}
+                loggedByUser={task.loggedByUser}
+                onChange={invalidate}
+              />
+            )}
 
-            <Dependencies
-              taskId={taskId}
-              blockedBy={task.blockedBy}
-              blocking={task.blocking}
-              onChange={invalidate}
-            />
+            {!isPlanning && (
+              <Dependencies
+                taskId={taskId}
+                blockedBy={task.blockedBy}
+                blocking={task.blocking}
+                onChange={invalidate}
+              />
+            )}
 
             <section className="mt-8">
               <h3 className="mb-3 text-[13px] font-semibold text-cu-text-secondary">{t("task.activity")}</h3>
@@ -390,10 +402,17 @@ function TaskPane({
               <DateControl
                 value={task.dueDate}
                 done={isCompleteType(task.status.type)}
-                delayed={task.delayed}
+                delayed={taskDelayStatus(task) === "delayed"}
+                tone="due"
                 onChange={(d) => update.mutate({ dueDate: d ? d.toISOString() : null })}
               />
             </DetailRow>
+
+            {task.list.kind === "DEV" && (
+              <DetailRow icon={<Flag className="h-4 w-4" />} label={t("col.delay")}>
+                <DelayBadge status={taskDelayStatus(task)} />
+              </DetailRow>
+            )}
 
             <DetailRow icon={<CalendarIcon className="h-4 w-4" />} label={t("task.startDate")}>
               <DateControl
@@ -402,6 +421,16 @@ function TaskPane({
               />
             </DetailRow>
 
+            {showEffort && (
+              <DetailRow icon={<CalendarIcon className="h-4 w-4" />} label={t("task.completedAt")}>
+                <DateControl
+                  value={task.completedAt}
+                  done={isCompleteType(task.status.type)}
+                  onChange={(d) => update.mutate({ completedAt: d ? d.toISOString() : null })}
+                />
+              </DetailRow>
+            )}
+
             <DetailRow icon={<Flag className="h-4 w-4" />} label={t("task.priority")}>
               <PriorityControl
                 value={task.priority}
@@ -409,12 +438,14 @@ function TaskPane({
               />
             </DetailRow>
 
-            <DetailRow icon={<Clock className="h-4 w-4" />} label={t("col.estimate")}>
-              <EstimateControl
-                minutes={task.timeEstimate}
-                onChange={(timeEstimate) => update.mutate({ timeEstimate })}
-              />
-            </DetailRow>
+            {showEffort && (
+              <DetailRow icon={<Clock className="h-4 w-4" />} label={t("col.estimate")}>
+                <EstimateControl
+                  minutes={task.timeEstimate}
+                  onChange={(timeEstimate) => update.mutate({ timeEstimate })}
+                />
+              </DetailRow>
+            )}
 
             <DetailRow icon={<Boxes className="h-4 w-4" />} label={t("task.module")}>
               <ModuleControl

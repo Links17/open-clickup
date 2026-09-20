@@ -1,7 +1,8 @@
 import { Prisma } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/db";
-import { attachLoggedRollup, descendantTaskIds, listTimeGraph, rollupForTaskIds } from "@/lib/timesheet";
-import { rollupLoggedByUser, rollupLoggedSeconds } from "@/lib/time";
+import { attachGraphTimeEntries, attachLoggedRollup, descendantTaskIds, listTimeGraph, rollupForTaskIds } from "@/lib/timesheet";
+import { rollupLoggedByUser, rollupLoggedSeconds, type TimeEntryLite } from "@/lib/time";
+import { compareByGrade, type ProductGrade } from "@/lib/product-grade";
 
 // ----------------------------------------------------------------------------
 // Reusable include shapes (single source of truth for API <-> client types)
@@ -15,7 +16,8 @@ export const userSelect = {
   avatarUrl: true,
 } satisfies Prisma.UserSelect;
 
-export const taskInclude = {
+/** List/update payload: no nested timeEntries (those come from listTimeGraph). */
+export const taskCardInclude = {
   status: true,
   assignees: { include: { user: { select: userSelect } } },
   tags: { include: { tag: true } },
@@ -23,15 +25,33 @@ export const taskInclude = {
   module: { select: { id: true, name: true, status: { select: { color: true } } } },
   subtasks: {
     where: { archived: false },
-    orderBy: { position: "asc" },
+    orderBy: { position: "asc" as const },
     include: {
       status: true,
       assignees: { include: { user: { select: userSelect } } },
-      timeEntries: { select: { duration: true, startedAt: true, endedAt: true, userId: true, workDate: true } },
     },
   },
-  timeEntries: { select: { duration: true, startedAt: true, endedAt: true, userId: true, workDate: true } },
   _count: { select: { comments: true, subtasks: true, checklists: true } },
+} satisfies Prisma.TaskInclude;
+
+const timeEntryLiteSelect = {
+  duration: true,
+  startedAt: true,
+  endedAt: true,
+  userId: true,
+  workDate: true,
+} as const;
+
+export const taskInclude = {
+  ...taskCardInclude,
+  subtasks: {
+    ...taskCardInclude.subtasks,
+    include: {
+      ...taskCardInclude.subtasks.include,
+      timeEntries: { select: timeEntryLiteSelect },
+    },
+  },
+  timeEntries: { select: timeEntryLiteSelect },
 } satisfies Prisma.TaskInclude;
 
 export const myTaskSelect = {
@@ -48,12 +68,14 @@ export const myTaskSelect = {
 } satisfies Prisma.TaskSelect;
 
 export type LoggedByUser = { userId: string; seconds: number };
-type TaskBase = Prisma.TaskGetPayload<{ include: typeof taskInclude }>;
-export type SubtaskWithRelations = TaskBase["subtasks"][number] & {
+type TaskCard = Prisma.TaskGetPayload<{ include: typeof taskCardInclude }>;
+export type SubtaskWithRelations = TaskCard["subtasks"][number] & {
+  timeEntries?: TimeEntryLite[];
   loggedTotal?: number;
   loggedByUser?: LoggedByUser[];
 };
-export type TaskWithRelations = Omit<TaskBase, "subtasks"> & {
+export type TaskWithRelations = Omit<TaskCard, "subtasks"> & {
+  timeEntries?: TimeEntryLite[];
   loggedTotal?: number;
   loggedByUser?: LoggedByUser[];
   subtasks: SubtaskWithRelations[];
@@ -93,6 +115,18 @@ export async function getWorkspaceTree() {
       },
     },
   });
+  if (!workspace) return workspace;
+  const gradeByName = new Map(
+    workspace.modules
+      .filter((m) => !m.parentId)
+      .map((m) => [m.name, m.grade as ProductGrade]),
+  );
+  workspace.spaces.sort((a, b) =>
+    compareByGrade(
+      { name: a.name, grade: gradeByName.get(a.name) ?? "C" },
+      { name: b.name, grade: gradeByName.get(b.name) ?? "C" },
+    ),
+  );
   return workspace;
 }
 
@@ -124,11 +158,12 @@ export async function getListData(listId: string) {
   const rawTasks = await prisma.task.findMany({
     where: { listId, parentId: null, archived: false },
     orderBy: { position: "asc" },
-    include: taskInclude,
+    include: taskCardInclude,
   });
   const graph = await listTimeGraph(listId);
+  const withTime = attachGraphTimeEntries(rawTasks, graph.entries);
   const tasks = attachLoggedRollup(
-    rawTasks,
+    withTime,
     rollupLoggedSeconds(graph.nodes, graph.entries),
     rollupLoggedByUser(graph.nodes, graph.entries),
   );
@@ -142,7 +177,7 @@ export async function getListData(listId: string) {
       })
     : [];
 
-  return { list, tasks: tasks as TaskWithRelations[], dependencies };
+  return { list, tasks: tasks as unknown as TaskWithRelations[], dependencies };
 }
 
 export type ListData = NonNullable<Awaited<ReturnType<typeof getListData>>>;
@@ -201,6 +236,7 @@ export async function getTaskDetail(taskId: string) {
         select: {
           id: true,
           name: true,
+          kind: true,
           spaceId: true,
           statuses: { orderBy: { position: "asc" } },
           customFields: {

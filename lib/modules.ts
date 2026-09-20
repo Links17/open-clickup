@@ -1,3 +1,5 @@
+import { compareByGrade, normalizeProductGrade } from "@/lib/product-grade";
+
 export type ModuleRecord = {
   id: string;
   parentId: string | null;
@@ -5,6 +7,8 @@ export type ModuleRecord = {
   position: number;
   statusId?: string;
   productCode?: string | null;
+  grade?: string | null;
+  lifecycle?: string | null;
 };
 
 export type ModuleStat = { done: number; total: number };
@@ -45,13 +49,25 @@ export function wouldCreateCycle(
   return false;
 }
 
+function compareSiblings(parentId: string | null, a: ModuleRecord, b: ModuleRecord): number {
+  if (!parentId) {
+    return compareByGrade(
+      { name: a.name, grade: normalizeProductGrade(a.grade) },
+      { name: b.name, grade: normalizeProductGrade(b.grade) },
+    );
+  }
+  return a.position - b.position || a.name.localeCompare(b.name, "zh");
+}
+
 export function buildModuleTree(modules: ModuleRecord[]): ModuleTreeNode[] {
-  const sorted = [...modules].sort((a, b) => a.position - b.position || a.name.localeCompare(b.name));
   const byParent = new Map<string | null, ModuleRecord[]>();
-  for (const m of sorted) {
+  for (const m of modules) {
     const list = byParent.get(m.parentId) ?? [];
     list.push(m);
     byParent.set(m.parentId, list);
+  }
+  for (const [parentId, list] of byParent) {
+    list.sort((a, b) => compareSiblings(parentId, a, b));
   }
   function childrenOf(parentId: string | null): ModuleTreeNode[] {
     return (byParent.get(parentId) ?? []).map((m) => ({ ...m, children: childrenOf(m.id) }));

@@ -12,6 +12,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { useWorkspace } from "@/components/workspace-context";
 import type { TaskWithRelations } from "@/lib/queries";
 import { useT } from "@/lib/i18n";
+import { isEffortListKind } from "@/lib/list-kind";
 
 const SORT_KEYS = ["priority", "startDate", "dueDate", "timeEstimate", "name", "created"] as const;
 const SORT_I18N: Record<(typeof SORT_KEYS)[number], string> = {
@@ -221,12 +222,15 @@ export function GroupMenu({
 export function SortMenu({
   state,
   onChange,
+  listKind,
 }: {
   state: ViewState;
   onChange: (s: ViewState) => void;
+  listKind?: string | null;
 }) {
   const t = useT();
   const active = state.sort.field;
+  const keys = listKind && !isEffortListKind(listKind) ? SORT_KEYS.filter((k) => k !== "timeEstimate") : SORT_KEYS;
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
@@ -246,7 +250,7 @@ export function SortMenu({
           align="end"
           className="z-50 min-w-[200px] rounded-lg border border-cu-border bg-cu-panel p-1 shadow-lg"
         >
-          {SORT_KEYS.map((f) => (
+          {keys.map((f) => (
             <DropdownMenu.Item
               key={f}
               onSelect={(e) => {

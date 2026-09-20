@@ -11,6 +11,8 @@ const schema = z.object({
   position: z.number().optional(),
   statusId: z.string().optional(),
   productCode: z.string().trim().max(40).nullish(),
+  grade: z.enum(["S", "A", "B", "C"]).nullish(),
+  lifecycle: z.enum(["PLANNING", "ACTIVE", "MAINTENANCE", "STALLED"]).nullish(),
 });
 
 export const PATCH = route(async (req, { params }: Ctx) => {

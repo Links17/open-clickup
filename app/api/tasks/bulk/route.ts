@@ -5,7 +5,7 @@ import { requireRole } from "@/lib/permissions";
 import { readJson, route, ok } from "@/lib/api-helpers";
 import { publish } from "@/lib/events";
 import { isCompleteType } from "@/lib/status";
-import { computeDelayed } from "@/lib/overview-stats";
+import { delayStatus } from "@/lib/overview-stats";
 
 async function notifyLists(ids: string[]) {
   const tasks = await prisma.task.findMany({ where: { id: { in: ids } }, select: { listId: true } });
@@ -38,30 +38,34 @@ export const POST = route(async (req) => {
     const st = patch.statusId ? await prisma.status.findUnique({ where: { id: patch.statusId } }) : null;
     const rows = await prisma.task.findMany({
       where: { id: { in: ids } },
-      include: { status: { select: { type: true } } },
+      include: { status: { select: { type: true, name: true } }, assignees: { select: { userId: true } } },
     });
     const now = new Date();
     await prisma.$transaction(
       rows.map((row) => {
         const statusType = st?.type ?? row.status.type;
+        const statusName = st?.name ?? row.status.name;
         const nowComplete = isCompleteType(statusType);
         const completedAt = patch.statusId
           ? nowComplete
             ? (row.completedAt ?? now)
             : null
           : row.completedAt;
+        const hasAssignee = patch.assigneeIds !== undefined ? patch.assigneeIds.length > 0 : row.assignees.length > 0;
         return prisma.task.update({
           where: { id: row.id },
           data: {
             ...(patch.statusId ? { statusId: patch.statusId, completedAt } : {}),
             ...(patch.priority !== undefined ? { priority: patch.priority as Priority | null } : {}),
-            delayed: computeDelayed({
-              dueDate: row.dueDate,
-              statusType,
-              completedAt,
-              previouslyDelayed: row.delayed,
-              now,
-            }),
+            delayed:
+              delayStatus({
+                dueDate: row.dueDate,
+                statusName,
+                statusType,
+                completedAt,
+                hasAssignee,
+                now,
+              }) === "delayed",
           },
         });
       }),
@@ -78,6 +82,32 @@ export const POST = route(async (req) => {
         skipDuplicates: true,
       }),
     ]);
+    if (!patch.statusId && patch.priority === undefined) {
+      const rows = await prisma.task.findMany({
+        where: { id: { in: ids } },
+        include: { status: { select: { type: true, name: true } } },
+      });
+      const now = new Date();
+      const hasAssignee = patch.assigneeIds.length > 0;
+      await prisma.$transaction(
+        rows.map((row) =>
+          prisma.task.update({
+            where: { id: row.id },
+            data: {
+              delayed:
+                delayStatus({
+                  dueDate: row.dueDate,
+                  statusName: row.status.name,
+                  statusType: row.status.type,
+                  completedAt: row.completedAt,
+                  hasAssignee,
+                  now,
+                }) === "delayed",
+            },
+          }),
+        ),
+      );
+    }
   }
 
   await notifyLists(ids);

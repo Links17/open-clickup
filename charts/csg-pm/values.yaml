@@ -53,4 +53,6 @@ istio:
     selector:
       istio: ingressgateway
     hosts:
-      - iteam-test-csg-pm.seeed.cc
+      - iteam-pm.seeed.cn
+
+podAnnotations: {}

@@ -1,5 +1,8 @@
 import { prisma } from "@/lib/db";
 import { ApiError } from "@/lib/api-helpers";
+import { EFFORT_LIST_KINDS } from "@/lib/list-kind";
+import { productRootId, type HoursModule } from "@/lib/hours-stats";
+import { compareByGrade } from "@/lib/product-grade";
 import {
   formatWorkDate,
   loggedSeconds,
@@ -30,6 +33,49 @@ export type WorkspaceTimesheet = {
   capMinutes: number;
   members: WorkspaceTimesheetMember[];
 };
+
+export type ProductTimesheetRow = {
+  productId: string;
+  name: string;
+  days: Record<string, number>;
+};
+
+export type ProductTimesheet = {
+  products: ProductTimesheetRow[];
+};
+
+export function rollupProductTimesheetDays(
+  rows: { moduleId: string | null; date: string; seconds: number }[],
+  modules: Array<HoursModule & { grade?: string | null }>,
+): ProductTimesheetRow[] {
+  const byId = new Map(modules.map((m) => [m.id, m]));
+  const daysByProduct = new Map<string, Record<string, number>>();
+  for (const row of rows) {
+    if (row.seconds <= 0) continue;
+    const rootId = productRootId(modules, row.moduleId) ?? "_none";
+    const days = daysByProduct.get(rootId) ?? {};
+    days[row.date] = (days[row.date] ?? 0) + row.seconds;
+    daysByProduct.set(rootId, days);
+  }
+  const roots = modules.filter((m) => !m.parentId);
+  const ids = new Set([...roots.map((m) => m.id), ...daysByProduct.keys()]);
+  return [...ids]
+    .map((id) => {
+      const root = byId.get(id);
+      return {
+        productId: id,
+        name: root?.name ?? "",
+        grade: root?.grade ?? "C",
+        days: daysByProduct.get(id) ?? {},
+      };
+    })
+    .sort((a, b) => {
+      if (a.productId === "_none") return 1;
+      if (b.productId === "_none") return -1;
+      return compareByGrade(a, b);
+    })
+    .map(({ grade: _grade, ...row }) => row);
+}
 
 async function workspaceForTask(taskId: string) {
   const task = await prisma.task.findUnique({
@@ -219,6 +265,7 @@ export async function getUserTimesheet(userId: string, from: string, to: string)
     where: {
       userId,
       workDate: { gte: parseWorkDate(from), lte: parseWorkDate(to) },
+      task: { list: { kind: { in: [...EFFORT_LIST_KINDS] } } },
     },
     select: { workDate: true, duration: true, startedAt: true, endedAt: true },
   });
@@ -246,6 +293,7 @@ export async function getWorkspaceTimesheet(
     where: {
       userId: { in: members.map((m) => m.userId) },
       workDate: { gte: parseWorkDate(from), lte: parseWorkDate(to) },
+      task: { list: { kind: { in: [...EFFORT_LIST_KINDS] } } },
     },
     select: { userId: true, workDate: true, duration: true, startedAt: true, endedAt: true },
   });
@@ -263,6 +311,43 @@ export async function getWorkspaceTimesheet(
       color: m.user.color,
       days: groupDaySeconds(byUser.get(m.userId) ?? []),
     })),
+  };
+}
+
+export async function getProductTimesheet(
+  workspaceId: string,
+  from: string,
+  to: string,
+  now = Date.now(),
+): Promise<ProductTimesheet> {
+  const [modules, rows] = await Promise.all([
+    prisma.featureModule.findMany({
+      where: { workspaceId },
+      select: { id: true, parentId: true, name: true, grade: true },
+    }),
+    prisma.timeEntry.findMany({
+      where: {
+        workDate: { gte: parseWorkDate(from), lte: parseWorkDate(to) },
+        task: { list: { kind: { in: [...EFFORT_LIST_KINDS] }, space: { workspaceId } } },
+      },
+      select: {
+        duration: true,
+        startedAt: true,
+        endedAt: true,
+        workDate: true,
+        task: { select: { moduleId: true } },
+      },
+    }),
+  ]);
+  return {
+    products: rollupProductTimesheetDays(
+      rows.map((row) => ({
+        moduleId: row.task.moduleId,
+        date: formatWorkDate(row.workDate),
+        seconds: loggedSeconds([asLite(row)], now),
+      })),
+      modules,
+    ),
   };
 }
 
@@ -341,6 +426,30 @@ function byUserList(byUser: Record<string, number> | undefined): LoggedByUser[] 
     .filter(([, seconds]) => seconds > 0)
     .map(([userId, seconds]) => ({ userId, seconds }))
     .sort((a, b) => b.seconds - a.seconds);
+}
+
+export function attachGraphTimeEntries<
+  T extends { id: string; subtasks?: { id: string }[] },
+  E extends { taskId: string },
+>(tasks: T[], entries: E[]) {
+  const byTask = new Map<string, E[]>();
+  for (const entry of entries) {
+    const list = byTask.get(entry.taskId);
+    if (list) list.push(entry);
+    else byTask.set(entry.taskId, [entry]);
+  }
+  return tasks.map((task) => ({
+    ...task,
+    timeEntries: byTask.get(task.id) ?? [],
+    ...(task.subtasks
+      ? {
+          subtasks: task.subtasks.map((sub) => ({
+            ...sub,
+            timeEntries: byTask.get(sub.id) ?? [],
+          })),
+        }
+      : {}),
+  }));
 }
 
 export function attachLoggedRollup<T extends { id: string; subtasks?: { id: string }[] }>(

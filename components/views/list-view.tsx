@@ -42,10 +42,12 @@ import { DateControl } from "@/components/menus/date-control";
 import { isCompleteType } from "@/lib/status";
 import { EstimateControl } from "@/components/menus/estimate-control";
 import { LoggedTimeControl } from "@/components/menus/logged-time-control";
-import { TagChip } from "@/components/ui/primitives";
+import { DelayBadge, TagChip } from "@/components/ui/primitives";
+import { taskDelayStatus } from "@/lib/overview-stats";
 import { CustomFieldControl } from "@/components/views/custom-field-control";
 import { AddFieldDialog } from "@/components/views/add-field-dialog";
 import { BulkBar } from "@/components/views/bulk-bar";
+import { isEffortListKind, isPlanningListKind } from "@/lib/list-kind";
 
 /** Cap rendered rows per group; "Show more" reveals the next page. Keeps the DOM bounded for large lists. */
 const PAGE_SIZE = 50;
@@ -62,6 +64,9 @@ export function ListView({
   const { list, tasks } = data;
   const statuses = list.statuses;
   const customFields = list.customFields;
+  const showEffort = isEffortListKind(list.kind);
+  const showDelay = list.kind === "DEV";
+  const showSubtasks = !isPlanningListKind(list.kind);
   const { workspace } = useWorkspace();
   const members = useMemo(() => workspace.members.map((m) => m.user), [workspace.members]);
   const update = useUpdateTask(list.id);
@@ -158,7 +163,21 @@ export function ListView({
   }
 
   const gridStyle = {
-    gridTemplateColumns: `minmax(260px,1fr) 120px 110px 110px 90px 88px 80px ${customFields.map(() => "150px").join(" ")} 44px`,
+    gridTemplateColumns: [
+      "minmax(260px,1fr)",
+      "120px",
+      "110px",
+      "110px",
+      showEffort ? "110px" : null,
+      showDelay ? "96px" : null,
+      "90px",
+      showEffort ? "88px" : null,
+      showEffort ? "80px" : null,
+      ...customFields.map(() => "150px"),
+      "44px",
+    ]
+      .filter(Boolean)
+      .join(" "),
   };
 
   const body = (
@@ -166,6 +185,8 @@ export function ListView({
       <ColumnHeader
         customFields={customFields}
         gridStyle={gridStyle}
+        showEffort={showEffort}
+        showDelay={showDelay}
         onAddField={() => setAddingField(true)}
         onEditField={setEditingField}
       />
@@ -178,6 +199,9 @@ export function ListView({
           listId={list.id}
           firstStatusId={statuses[0]?.id}
           gridStyle={gridStyle}
+          showEffort={showEffort}
+          showDelay={showDelay}
+          showSubtasks={showSubtasks}
           sortable={sortable}
           selected={selected}
           onToggleSelect={toggleSelect}
@@ -221,11 +245,15 @@ export function ListView({
 function ColumnHeader({
   customFields,
   gridStyle,
+  showEffort,
+  showDelay,
   onAddField,
   onEditField,
 }: {
   customFields: CustomFieldWithOptions[];
   gridStyle: React.CSSProperties;
+  showEffort: boolean;
+  showDelay: boolean;
   onAddField: () => void;
   onEditField: (field: CustomFieldWithOptions) => void;
 }) {
@@ -239,9 +267,11 @@ function ColumnHeader({
       <div>{t("col.assignee")}</div>
       <div>{t("col.start")}</div>
       <div>{t("col.dueDate")}</div>
+      {showEffort && <div>{t("col.completedAt")}</div>}
+      {showDelay && <div>{t("col.delay")}</div>}
       <div>{t("col.priority")}</div>
-      <div>{t("col.estimate")}</div>
-      <div>{t("col.logged")}</div>
+      {showEffort && <div>{t("col.estimate")}</div>}
+      {showEffort && <div>{t("col.logged")}</div>}
       {customFields.map((f) => (
         <button
           key={f.id}
@@ -273,6 +303,9 @@ function Group({
   listId,
   firstStatusId,
   gridStyle,
+  showEffort,
+  showDelay,
+  showSubtasks,
   sortable,
   selected,
   onToggleSelect,
@@ -285,6 +318,9 @@ function Group({
   listId: string;
   firstStatusId: string | undefined;
   gridStyle: React.CSSProperties;
+  showEffort: boolean;
+  showDelay: boolean;
+  showSubtasks: boolean;
   sortable: boolean;
   selected: Set<string>;
   onToggleSelect: (id: string) => void;
@@ -296,7 +332,7 @@ function Group({
   const [visible, setVisible] = useState(PAGE_SIZE);
   const t = useT();
 
-  const rowProps = { statuses, customFields, gridStyle, selected, onToggleSelect, onOpenTask, onUpdate };
+  const rowProps = { statuses, customFields, gridStyle, showEffort, showDelay, showSubtasks, selected, onToggleSelect, onOpenTask, onUpdate };
   const shown = group.tasks.slice(0, visible);
   const hidden = group.tasks.length - shown.length;
 
@@ -358,6 +394,9 @@ type RowProps = {
   statuses: StatusModel[];
   customFields: CustomFieldWithOptions[];
   gridStyle: React.CSSProperties;
+  showEffort: boolean;
+  showDelay: boolean;
+  showSubtasks: boolean;
   selected: Set<string>;
   onToggleSelect: (id: string) => void;
   onOpenTask: (id: string, parentId?: string) => void;
@@ -413,6 +452,9 @@ function TaskRow({
   statuses,
   customFields,
   gridStyle,
+  showEffort,
+  showDelay,
+  showSubtasks,
   selected,
   onToggleSelect,
   onOpenTask,
@@ -423,12 +465,16 @@ function TaskRow({
   statuses: StatusModel[];
   customFields: CustomFieldWithOptions[];
   gridStyle: React.CSSProperties;
+  showEffort: boolean;
+  showDelay: boolean;
+  showSubtasks: boolean;
   selected: Set<string>;
   onToggleSelect: (id: string) => void;
   onOpenTask: (id: string, parentId?: string) => void;
   onUpdate: (taskId: string, patch: Record<string, unknown>) => void;
   handle?: React.ReactNode;
 }) {
+  const delay = taskDelayStatus(task);
   const isSelected = selected.has(task.id);
   const [expanded, setExpanded] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -437,7 +483,7 @@ function TaskRow({
   const del = useDeleteTask(task.listId);
   const duplicate = useDuplicateTask(task.listId);
   const t = useT();
-  const hasSubtasks = task.subtasks.length > 0;
+  const hasSubtasks = showSubtasks && task.subtasks.length > 0;
   const logTime = useLogTime(task.listId);
   const { currentUser, workspace } = useWorkspace();
   const memberNames = useMemo(
@@ -522,7 +568,7 @@ function TaskRow({
           )}
 
           <span className="ml-1 flex items-center gap-2 text-cu-text-tertiary">
-            {task._count.subtasks > 0 && (
+            {showSubtasks && task._count.subtasks > 0 && (
               <span className="flex items-center gap-0.5 text-[11px]"><GitBranch className="h-3 w-3" />{task._count.subtasks}</span>
             )}
             {task._count.comments > 0 && (
@@ -557,34 +603,56 @@ function TaskRow({
           <DateControl
             value={task.dueDate}
             done={isCompleteType(task.status.type)}
-            delayed={task.delayed}
+            delayed={delay === "delayed"}
+            tone="due"
             onChange={(d) => onUpdate(task.id, { dueDate: d ? d.toISOString() : null })}
             placeholder=""
           />
         </div>
 
+        {showEffort && (
+          <div className="py-2 text-cu-text-secondary" onClick={(e) => e.stopPropagation()}>
+            <DateControl
+              value={task.completedAt}
+              done={isCompleteType(task.status.type)}
+              onChange={(d) => onUpdate(task.id, { completedAt: d ? d.toISOString() : null })}
+              placeholder=""
+            />
+          </div>
+        )}
+
+        {showDelay && (
+          <div className="py-2">
+            <DelayBadge status={delay} />
+          </div>
+        )}
+
         <div className="py-2" onClick={(e) => e.stopPropagation()}>
           <PriorityControl value={task.priority} onChange={(p) => onUpdate(task.id, { priority: p })} />
         </div>
 
-        <div className="py-2 text-cu-text-secondary" onClick={(e) => e.stopPropagation()}>
-          <EstimateControl
-            minutes={task.timeEstimate}
-            onChange={(minutes) => onUpdate(task.id, { timeEstimate: minutes })}
-            compact
-          />
-        </div>
+        {showEffort && (
+          <div className="py-2 text-cu-text-secondary" onClick={(e) => e.stopPropagation()}>
+            <EstimateControl
+              minutes={task.timeEstimate}
+              onChange={(minutes) => onUpdate(task.id, { timeEstimate: minutes })}
+              compact
+            />
+          </div>
+        )}
 
-        <div className="py-2 text-cu-text-secondary" onClick={(e) => e.stopPropagation()}>
-          <LoggedTimeControl
-            totalSeconds={displayLoggedTotal(task)}
-            entries={task.timeEntries ?? []}
-            currentUserId={currentUser.id}
-            byUserLabel={byUserTitle(task.loggedByUser, memberNames)}
-            onSet={(durationSeconds, workDate) => logTime.mutate({ taskId: task.id, durationSeconds, workDate })}
-            compact
-          />
-        </div>
+        {showEffort && (
+          <div className="py-2 text-cu-text-secondary" onClick={(e) => e.stopPropagation()}>
+            <LoggedTimeControl
+              totalSeconds={displayLoggedTotal(task)}
+              entries={task.timeEntries ?? []}
+              currentUserId={currentUser.id}
+              byUserLabel={byUserTitle(task.loggedByUser, memberNames)}
+              onSet={(durationSeconds, workDate) => logTime.mutate({ taskId: task.id, durationSeconds, workDate })}
+              compact
+            />
+          </div>
+        )}
 
         {customFields.map((f) => (
           <div key={f.id} className="py-2" onClick={(e) => e.stopPropagation()}>
@@ -624,7 +692,7 @@ function TaskRow({
         </div>
       </div>
 
-      {expanded && (
+      {showSubtasks && expanded && (
         <>
           {task.subtasks.map((sub) => (
             <div
@@ -644,18 +712,22 @@ function TaskRow({
               </div>
               <div />
               <div />
+              {showEffort && <div />}
+              {showDelay && <div />}
               <div />
-              <div />
-              <div className="py-2" onClick={(e) => e.stopPropagation()}>
-                <LoggedTimeControl
-                  totalSeconds={displayLoggedTotal(sub)}
-                  entries={sub.timeEntries ?? []}
-                  currentUserId={currentUser.id}
-                  byUserLabel={byUserTitle(sub.loggedByUser, memberNames)}
-                  onSet={(durationSeconds, workDate) => logTime.mutate({ taskId: sub.id, durationSeconds, workDate })}
-                  compact
-                />
-              </div>
+              {showEffort && <div />}
+              {showEffort && (
+                <div className="py-2" onClick={(e) => e.stopPropagation()}>
+                  <LoggedTimeControl
+                    totalSeconds={displayLoggedTotal(sub)}
+                    entries={sub.timeEntries ?? []}
+                    currentUserId={currentUser.id}
+                    byUserLabel={byUserTitle(sub.loggedByUser, memberNames)}
+                    onSet={(durationSeconds, workDate) => logTime.mutate({ taskId: sub.id, durationSeconds, workDate })}
+                    compact
+                  />
+                </div>
+              )}
               {customFields.map((f) => <div key={f.id} />)}
               <div />
             </div>
@@ -665,6 +737,8 @@ function TaskRow({
             parentId={task.id}
             statusId={task.statusId}
             gridStyle={gridStyle}
+            showEffort={showEffort}
+            showDelay={showDelay}
             customFieldCount={customFields.length}
           />
         </>
@@ -703,12 +777,16 @@ function AddSubtaskRow({
   parentId,
   statusId,
   gridStyle,
+  showEffort,
+  showDelay,
   customFieldCount,
 }: {
   listId: string;
   parentId: string;
   statusId: string;
   gridStyle: React.CSSProperties;
+  showEffort: boolean;
+  showDelay: boolean;
   customFieldCount: number;
 }) {
   const create = useCreateTask(listId);
@@ -756,9 +834,11 @@ function AddSubtaskRow({
       <div />
       <div />
       <div />
+      {showEffort && <div />}
+      {showDelay && <div />}
       <div />
-      <div />
-      <div />
+      {showEffort && <div />}
+      {showEffort && <div />}
       {Array.from({ length: customFieldCount }).map((_, i) => (
         <div key={i} />
       ))}
