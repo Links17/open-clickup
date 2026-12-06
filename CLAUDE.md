@@ -36,6 +36,7 @@ Workspace → Space → Folder? → List → Task → Subtask(parentId). Per-Lis
 
 ## Conventions & gotchas
 
+- **Live data ops**: reorganizing real versions/tasks/time in the remote DB has its own recipe and traps — read [docs/data-ops.md](docs/data-ops.md) first. Key traps: no `psql` (use Node + `pg`), status moves must join `ss.id = t."statusId"`, and never run `prisma migrate` from a worktree against the live DB.
 - **Prisma 7**: NO `url` in schema datasource — it's in `prisma.config.ts`. Runtime client REQUIRES a driver adapter (`@prisma/adapter-pg`, see `lib/db.ts`). `datasourceUrl` constructor option does NOT exist.
 - **Client bundle**: NEVER import enum VALUES from `@/lib/generated/prisma/client` in client components (pulls the whole Prisma runtime → Turbopack build error). Use `@/lib/enums` (re-exports the standalone generated `enums.ts`). Importing TYPES from `lib/queries` is fine (use `import type`).
 - **lucide-react@1.x renamed icons**: Kanban (not Trello), ChartNoAxesGantt (not GanttChartSquare), List (not AlignJustify), Ellipsis (not MoreHorizontal), TextAlignStart (not AlignLeft), SquareCheckBig (not CheckSquare), House (not Home).
