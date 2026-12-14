@@ -3,7 +3,7 @@ import { ApiError, route, ok } from "@/lib/api-helpers";
 import { getWorkspaceTimesheet } from "@/lib/timesheet";
 
 export const GET = route(async (req) => {
-  const { workspaceId } = await requireRole("ADMIN");
+  const { workspaceId } = await requireRole("GUEST");
   const url = new URL(req.url);
   const from = url.searchParams.get("from") ?? "";
   const to = url.searchParams.get("to") ?? "";

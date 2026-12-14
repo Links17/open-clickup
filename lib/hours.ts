@@ -1,15 +1,13 @@
 import { prisma } from "@/lib/db";
 import { userSelect } from "@/lib/queries";
 import { listsTimeGraph, workspaceCapMinutes } from "@/lib/timesheet";
-import { ROLE_RANK, type Role } from "@/lib/roles";
 import { ownLoggedTotals } from "@/lib/overview-stats";
 import { buildHoursOverview, type HoursPerson } from "@/lib/hours-stats";
 import { EFFORT_LIST_KINDS } from "@/lib/list-kind";
 
 export * from "@/lib/hours-stats";
 
-export async function getWorkspaceHours(workspaceId: string, userId: string, role: Role) {
-  const lead = ROLE_RANK[role] >= ROLE_RANK.ADMIN;
+export async function getWorkspaceHours(workspaceId: string) {
   const [lists, capMinutes] = await Promise.all([
     prisma.list.findMany({
       where: { space: { workspaceId }, kind: { in: [...EFFORT_LIST_KINDS] } },
@@ -56,8 +54,6 @@ export async function getWorkspaceHours(workspaceId: string, userId: string, rol
     tasks,
     entries: graph.entries,
     modules,
-    userId,
-    lead,
     capMinutes,
   });
   const patchPerson = (p: HoursPerson): HoursPerson => {

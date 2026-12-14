@@ -85,7 +85,6 @@ export type HoursFilter = {
 };
 
 export type HoursOverview = {
-  lead: boolean;
   capMinutes: number;
   weekCapMinutes: number;
   schedule: HoursScheduleKpis;
@@ -240,7 +239,7 @@ export function toHoursItems(input: {
     const open = !isCompleteType(task.status.type);
     const rootId = productRootId(input.modules, task.moduleId);
     const root = rootId ? moduleById.get(rootId) : undefined;
-    const module = task.moduleId ? moduleById.get(task.moduleId) : undefined;
+    const mod = task.moduleId ? moduleById.get(task.moduleId) : undefined;
     const logged = loggedMaps(input.entries, task.id, nowMs, from, to);
     return {
       id: task.id,
@@ -248,7 +247,7 @@ export function toHoursItems(input: {
       listId: task.listId,
       productId: root?.id ?? null,
       productName: root?.name ?? null,
-      moduleName: module && module.id !== root?.id ? module.name : null,
+      moduleName: mod && mod.id !== root?.id ? mod.name : null,
       dueDate: toIso(task.dueDate),
       completedAt: toIso(task.completedAt),
       timeEstimate: task.timeEstimate,
@@ -468,23 +467,16 @@ export function buildHoursOverview(input: {
   tasks: HoursTask[];
   entries: HoursEntry[];
   modules: HoursModule[];
-  userId: string;
-  lead: boolean;
   capMinutes?: number;
   now?: Date;
 }): HoursOverview {
   const now = input.now ?? new Date();
   const capMinutes = input.capMinutes ?? 600;
-  const scoped = input.lead
-    ? input.tasks
-    : input.tasks.filter((t) => t.assignees.some((a) => a.user.id === input.userId));
+  const scoped = input.tasks;
   const taskIds = new Set(scoped.map((t) => t.id));
-  const entries = input.lead
-    ? input.entries.filter((e) => taskIds.has(e.taskId))
-    : input.entries.filter((e) => taskIds.has(e.taskId) && e.userId === input.userId);
+  const entries = input.entries.filter((e) => taskIds.has(e.taskId));
   const items = toHoursItems({ tasks: scoped, entries, modules: input.modules, now });
   return {
-    lead: input.lead,
     capMinutes,
     weekCapMinutes: capMinutes * 5,
     items,
