@@ -136,7 +136,7 @@ describe("buildHoursOverview", () => {
     { id: "c", parentId: "l", name: "登录" },
   ];
 
-  it("scopes members to their assigned tasks and own logged time", () => {
+  it("includes all tasks and logged time for every member", () => {
     const overview = buildHoursOverview({
       tasks: [
         task({
@@ -160,40 +160,37 @@ describe("buildHoursOverview", () => {
         { taskId: "t2", userId: "b", duration: 7200, startedAt: now, endedAt: now },
       ],
       modules,
-      userId: "a",
-      lead: false,
       now,
     });
-    expect(overview.lead).toBe(false);
-    expect(overview.schedule.delayedCount).toBe(1);
-    expect(overview.delays.map((d) => d.id)).toEqual(["t1"]);
+    expect(overview.schedule.delayedCount).toBe(2);
+    expect(overview.delays.map((d) => d.id).sort()).toEqual(["t1", "t2"]);
     expect(overview.effort).toEqual({
-      estimateMinutes: 120,
-      loggedSeconds: 3600,
-      varianceSeconds: 3600 - 120 * 60,
+      estimateMinutes: 180,
+      loggedSeconds: 10800,
+      varianceSeconds: 0,
     });
-    expect(overview.people).toHaveLength(1);
-    expect(overview.people[0].userId).toBe("a");
-    expect(overview.products).toEqual([
-      expect.objectContaining({
-        id: "p",
-        name: "PaaS",
-        estimateMinutes: 120,
-        remainingEstimateMinutes: 120,
-        loggedSeconds: 3600,
-        delayedCount: 1,
-      }),
-    ]);
-    expect(overview.items).toEqual([
-      expect.objectContaining({
-        id: "t1",
-        productName: "PaaS",
-        moduleName: "登录",
-        open: true,
-        dueSoon: true,
-      }),
-    ]);
-    expect(overview.people[0]).toMatchObject({
+    expect(overview.people.map((p) => p.userId).sort()).toEqual(["a", "b"]);
+    expect(overview.products).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: "p",
+          name: "PaaS",
+          estimateMinutes: 120,
+          remainingEstimateMinutes: 120,
+          loggedSeconds: 3600,
+          delayedCount: 1,
+        }),
+        expect.objectContaining({
+          id: "_none",
+          estimateMinutes: 60,
+          remainingEstimateMinutes: 60,
+          loggedSeconds: 7200,
+          delayedCount: 1,
+        }),
+      ]),
+    );
+    expect(overview.items.map((i) => i.id).sort()).toEqual(["t1", "t2"]);
+    expect(overview.people.find((p) => p.userId === "a")).toMatchObject({
       userId: "a",
       openCount: 1,
       productCount: 1,
@@ -203,7 +200,7 @@ describe("buildHoursOverview", () => {
     });
   });
 
-  it("lets leads see workspace delay and product rollup", () => {
+  it("rolls up workspace delay and product totals", () => {
     const overview = buildHoursOverview({
       tasks: [
         task({
@@ -228,8 +225,6 @@ describe("buildHoursOverview", () => {
         { taskId: "t1", userId: "a", duration: 1800, startedAt: now, endedAt: now },
       ],
       modules,
-      userId: "a",
-      lead: true,
       now,
     });
     expect(overview.schedule.currentlyOverdue).toBe(1);

@@ -15,7 +15,6 @@ import {
 import { useMyTimesheet, useProductTimesheet, useWorkspaceTimesheet } from "@/lib/hooks";
 import { useWorkspace } from "@/components/workspace-context";
 import { useT } from "@/lib/i18n";
-import { isHoursLead } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 
 function hoursLabel(seconds: number): string {
@@ -155,7 +154,7 @@ function PeriodSwitcher({
 
 export function TeamWeekTimesheet({ showPeriodSwitch = false }: { showPeriodSwitch?: boolean }) {
   const t = useT();
-  const { currentUser, workspace } = useWorkspace();
+  const { workspace } = useWorkspace();
   const today = todayWorkDate();
   const [period, setPeriod] = useState<HoursPeriod>("week");
   const [anchor, setAnchor] = useState(today);
@@ -166,13 +165,9 @@ export function TeamWeekTimesheet({ showPeriodSwitch = false }: { showPeriodSwit
     () => periodColumns(visiblePeriod, range.from, range.to),
     [visiblePeriod, range.from, range.to],
   );
-  const role = workspace.members.find((m) => m.user.id === currentUser.id)?.role;
-  const isLead = isHoursLead(role);
-  const team = useWorkspaceTimesheet(range.from, range.to, isLead);
+  const team = useWorkspaceTimesheet(range.from, range.to, true);
   const capMinutes = team.data?.capMinutes ?? workspace.dailyHourCapMinutes ?? 600;
   const onCurrent = periodContains(range, today);
-
-  if (!isLead) return null;
 
   return (
     <section className="rounded-lg border border-cu-border p-3">
@@ -251,18 +246,13 @@ export function TeamWeekTimesheet({ showPeriodSwitch = false }: { showPeriodSwit
 
 export function ProductTimesheet() {
   const t = useT();
-  const { currentUser, workspace } = useWorkspace();
   const today = todayWorkDate();
   const [period, setPeriod] = useState<HoursPeriod>("week");
   const [anchor, setAnchor] = useState(today);
   const range = useMemo(() => periodBounds(period, anchor), [period, anchor]);
   const columns = useMemo(() => periodColumns(period, range.from, range.to), [period, range.from, range.to]);
-  const role = workspace.members.find((m) => m.user.id === currentUser.id)?.role;
-  const isLead = isHoursLead(role);
-  const sheet = useProductTimesheet(range.from, range.to, isLead);
+  const sheet = useProductTimesheet(range.from, range.to, true);
   const onCurrent = periodContains(range, today);
-
-  if (!isLead) return null;
 
   return (
     <section className="rounded-lg border border-cu-border p-3">

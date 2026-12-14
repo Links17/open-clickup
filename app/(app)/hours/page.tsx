@@ -11,8 +11,6 @@ import { Avatar } from "@/components/ui/avatar";
 import { StatusCircle } from "@/components/menus/status-control";
 import { formatDuration } from "@/lib/time";
 import { useI18n, useT } from "@/lib/i18n";
-import { useWorkspace } from "@/components/workspace-context";
-import { isHoursLead } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import type { StatusType } from "@/lib/enums";
 import {
@@ -107,11 +105,8 @@ function FilterItem({
 
 export default function HoursPage() {
   const t = useT();
-  const { currentUser, workspace } = useWorkspace();
   const [tab, setTab] = useState<"analysis" | "team" | "product">("analysis");
   const { data, isLoading, isError } = useWorkspaceHours();
-  const role = workspace.members.find((m) => m.user.id === currentUser.id)?.role;
-  const isLead = isHoursLead(role);
 
   return (
     <div className="flex-1 overflow-y-auto">
@@ -153,15 +148,9 @@ export default function HoursPage() {
             {data && <HoursBody data={data} />}
           </>
         ) : tab === "team" ? (
-          isLead ? (
-            <TeamWeekTimesheet showPeriodSwitch />
-          ) : (
-            <p className="text-[13px] text-cu-text-tertiary">{t("hours.teamLeadOnly")}</p>
-          )
-        ) : isLead ? (
-          <ProductTimesheet />
+          <TeamWeekTimesheet showPeriodSwitch />
         ) : (
-          <p className="text-[13px] text-cu-text-tertiary">{t("hours.productLeadOnly")}</p>
+          <ProductTimesheet />
         )}
       </div>
     </div>
